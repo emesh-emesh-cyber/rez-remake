@@ -1,5 +1,9 @@
 name: Build & Deploy Godot Web to itch.io
 
+concurrency:
+  group: itch-web-${{ github.ref }}
+  cancel-in-progress: false
+
 on:
   push:
     branches: [ main ]
@@ -56,4 +60,8 @@ jobs:
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
         run: |
-          ./butler-bin/butler push build/web "${{ secrets.ITCHIO_USERNAME }}/${{ secrets.ITCHIO_GAME }}:web"
+          for i in 1 2 3 4 5; do
+            ./butler-bin/butler push build/web "${{ secrets.ITCHIO_USERNAME }}/${{ secrets.ITCHIO_GAME }}:web" && break
+            echo "itch.io processing, retry $i/5 in 30s..."
+            sleep 30
+          done
