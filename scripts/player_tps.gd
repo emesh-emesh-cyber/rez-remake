@@ -453,7 +453,6 @@ func _apply_weapon_transforms() -> void:
 
 func _fit_pistol() -> void:
 	# velikost a stred pistole podle skutecnych rozmeru modelu
-	pistol_node.basis = Basis.from_euler(pistol_fix_deg * PI / 180.0) * pistol_node.basis
 	var box := AABB()
 	var first := true
 	var inv := pistol_node.global_transform.affine_inverse()
