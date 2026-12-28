@@ -9,6 +9,7 @@ extends CharacterBody3D
 @export var decel_ground: float = 18.0
 @export var accel_air: float = 4.5
 @export var model_y_offset: float = -0.92
+@export var crouch_model_y_offset: float = -0.92
 @export var anim_blend_time: float = 0.16
 @export var strip_hips_position_tracks: bool = true
 
@@ -191,12 +192,8 @@ func _set_weapon(w: int) -> void:
 	_update_weapon_visual()
 
 func _update_weapon_visual() -> void:
-	if not gun_mesh:
-		return
-	if current_weapon == 1:
-		gun_mesh.scale = Vector3(0.12, 0.16, 0.45)
-	else:
-		gun_mesh.scale = Vector3(0.22, 0.22, 0.85)
+	if gun_mesh:
+		gun_mesh.visible = false
 
 func _physics_process(delta: float) -> void:
 	fire_cooldown = max(0.0, fire_cooldown - delta)
@@ -213,6 +210,10 @@ func _physics_process(delta: float) -> void:
 	# Kameru jen posouváme, model NENATAHUJEME (žádné visuals.scale.y)
 	var target_cam_y := 1.18 if is_crouching else 1.75
 	spring_arm.position.y = lerp(spring_arm.position.y, target_cam_y, 14.0 * delta)
+	if char_model is Node3D:
+		var m := char_model as Node3D
+		var target_y := crouch_model_y_offset if is_crouching else model_y_offset
+		m.position.y = lerp(m.position.y, target_y, 14.0 * delta)
 
 	if is_on_floor():
 		grounded_grace_timer = 0.14
