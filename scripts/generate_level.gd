@@ -46,13 +46,11 @@ func _initialize() -> void:
 		parent.add_child(body)
 		return body
 
-	# Zóna 1: Horní garáže (+6m) + sesup dolů
 	add_box.call(env_node, "Garages_Base", Vector3(44, 2, 36), Vector3(0, 5, 0), "ground")
 	for i in range(4):
 		add_box.call(env_node, "Garage_%d" % i, Vector3(7, 5, 10), Vector3(-15 + i * 9, 8.5, -11), "building")
 	add_box.call(env_node, "Ramp_Down_1", Vector3(10, 1, 24), Vector3(0, 2.5, 28), "ramp", Vector3(14, 0, 0))
 
-	# Zóna 2: Seřaďovací nádraží (0m) + vlaky + plošiny
 	add_box.call(env_node, "Yard_Ground", Vector3(70, 2, 140), Vector3(0, -1, 102), "ground")
 	for i in range(5):
 		var z := 58.0 + i * 19.0
@@ -61,20 +59,17 @@ func _initialize() -> void:
 		add_box.call(env_node, "Cover_%d" % i, Vector3(4.5, 1.4, 2.2), Vector3(x + (5.5 if x < 0 else -5.5), 0.7, z + 3.0), "cover")
 	add_box.call(env_node, "Catwalk_Upper", Vector3(8, 1, 52), Vector3(0, 7.5, 96), "ramp")
 
-	# Zóna 3: Podchod (-4m)
 	add_box.call(env_node, "Underpass_Floor", Vector3(16, 1, 34), Vector3(0, -4.5, 182), "ground")
 	add_box.call(env_node, "Underpass_Ceiling", Vector3(18, 1.5, 34), Vector3(0, 2.5, 182), "building")
 	add_box.call(env_node, "Underpass_Wall_L", Vector3(1.5, 7, 34), Vector3(-8.5, -1, 182), "building")
 	add_box.call(env_node, "Underpass_Wall_R", Vector3(1.5, 7, 34), Vector3(8.5, -1, 182), "building")
 
-	# Zóna 4: Kopeček k vodárně (+5m) + cíl
 	add_box.call(env_node, "Ramp_Up_Final", Vector3(14, 1, 30), Vector3(0, -1.2, 212), "ramp", Vector3(-12, 0, 0))
 	add_box.call(env_node, "WaterTower_Hill", Vector3(54, 2, 46), Vector3(0, 4, 248), "ground")
 	add_box.call(env_node, "WaterTower_Legs", Vector3(8, 10, 8), Vector3(0, 10, 256), "building")
 	add_box.call(env_node, "WaterTower_Tank", Vector3(12, 9, 12), Vector3(0, 19, 256), "train")
 	add_box.call(env_node, "Goal_Beacon", Vector3(4, 12, 4), Vector3(14, 11, 246), "goal")
 
-	# Spawny nepřátel + body pro čokla
 	var spawns := Node3D.new()
 	spawns.name = "EnemySpawns"
 	root.add_child(spawns)
@@ -103,7 +98,6 @@ func _initialize() -> void:
 		m.position = dog_coords[i]
 		dog_points.add_child(m)
 
-	# Čokl (blockout)
 	var dog := CharacterBody3D.new()
 	dog.name = "DogWanderer"
 	dog.position = dog_coords[0]
@@ -118,8 +112,22 @@ func _initialize() -> void:
 	dog.add_child(dog_mesh)
 	root.add_child(dog)
 
+	var set_owners := func(node: Node, owner: Node, fn) -> void:
+		for child in node.get_children():
+			child.owner = owner
+			fn.call(child, owner, fn)
+	set_owners.call(root, root, set_owners)
+
 	var packed := PackedScene.new()
-	packed.pack(root)
-	ResourceSaver.save(packed, "res://scenes/level_blockout/LevelStation.tscn")
-	print("SAVED res://scenes/level_blockout/LevelStation.tscn")
+	var err := packed.pack(root)
+	if err != OK:
+		printerr("PACK_FAILED: ", err)
+		quit(1)
+		return
+	err = ResourceSaver.save(packed, "res://scenes/level_blockout/LevelStation.tscn")
+	if err != OK:
+		printerr("SAVE_FAILED: ", err)
+		quit(1)
+		return
+	print("SAVED_OK")
 	quit()
