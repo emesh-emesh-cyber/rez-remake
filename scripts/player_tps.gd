@@ -46,9 +46,15 @@ const ANIM_FILES := {
 	"run": "res://assets/anims/rifle-run.fbx",
 	"jog": "res://assets/anims/jog-forward.fbx",
 	"run_back": "res://assets/anims/backwards-rifle-run.fbx",
+	"rifle_start_run": "res://assets/anims/rifle-start-run.fbx",
+	"rifle_stop_run": "res://assets/anims/rifle-run-to-stop.fbx",
+	"rifle_strafe_left": "res://assets/anims/rifle-strafe-left.fbx",
+	"rifle_strafe_right": "res://assets/anims/rifle-strafe-right.fbx",
 	"jump": "res://assets/anims/rifle-jump.fbx",
 	"crouch_idle": "res://assets/anims/rifle-crouch-idle.fbx",
 	"crouch_walk": "res://assets/anims/rifle-crouch-walk.fbx",
+	"crouch_strafe_left": "res://assets/anims/rifle-crouch-strafe-left.fbx",
+	"crouch_strafe_right": "res://assets/anims/rifle-crouch-strafe-right.fbx",
 	"shoot_rifle": "res://assets/anims/rifle-firing.fbx",
 	"death": "res://assets/anims/rifle-run-to-dying.fbx",
 }
@@ -119,7 +125,8 @@ func _load_external_animations() -> void:
 						_remap_and_clean_tracks(dup, skel_path)
 					if key in [
 						"idle", "pistol_idle", "pistol_walk", "pistol_run", "pistol_strafe",
-						"run", "jog", "run_back", "crouch_idle", "crouch_walk"
+						"run", "jog", "run_back", "rifle_strafe_left", "rifle_strafe_right",
+						"crouch_idle", "crouch_walk", "crouch_strafe_left", "crouch_strafe_right"
 					]:
 						dup.loop_mode = Animation.LOOP_LINEAR
 					else:
@@ -289,7 +296,11 @@ func _update_animation_state(input_dir: Vector2) -> void:
 
 	if is_crouching or is_in_cover:
 		if moving:
-			_play_first_available(["crouch_walk", "pistol_walk"], clamp(horiz_speed / crouch_speed, 0.7, 1.3))
+			if abs(input_dir.x) > 0.5 and abs(input_dir.y) < 0.35:
+				var s_keys := ["crouch_strafe_left", "crouch_walk"] if input_dir.x < 0 else ["crouch_strafe_right", "crouch_walk"]
+				_play_first_available(s_keys, clamp(horiz_speed / crouch_speed, 0.7, 1.3))
+			else:
+				_play_first_available(["crouch_walk", "pistol_walk"], clamp(horiz_speed / crouch_speed, 0.7, 1.3))
 		else:
 			_play_first_available(["crouch_idle", "pistol_idle", "idle"], 1.0)
 		return
@@ -305,7 +316,10 @@ func _update_animation_state(input_dir: Vector2) -> void:
 			else:
 				_play_first_available(["pistol_walk", "pistol_run", "jog"], clamp(horiz_speed / speed, 0.75, 1.3))
 		else:
-			if input_dir.y > 0.1:
+			if abs(input_dir.x) > 0.5 and abs(input_dir.y) < 0.35:
+				var r_strafe := ["rifle_strafe_left", "run"] if input_dir.x < 0 else ["rifle_strafe_right", "run"]
+				_play_first_available(r_strafe, clamp(horiz_speed / speed, 0.75, 1.35))
+			elif input_dir.y > 0.1:
 				_play_first_available(["run_back", "run"], clamp(horiz_speed / speed, 0.75, 1.35))
 			else:
 				_play_first_available(["run", "jog", "pistol_run"], clamp(horiz_speed / speed, 0.8, 1.35))
