@@ -1,7 +1,10 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://scripts/absurd_npc.gd" id="1_npc"]
 [ext_resource type="Script" path="res://scripts/player_tps.gd" id="2_player"]
+[ext_resource type="Script" path="res://scripts/enemy.gd" id="3_enemy"]
+[ext_resource type="Script" path="res://scripts/crosshair.gd" id="4_crosshair"]
+[ext_resource type="Script" path="res://scripts/level.gd" id="5_level"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
 sky_horizon_color = Color(0.65, 0.65, 0.7, 1)
@@ -68,7 +71,28 @@ material = SubResource("Mat_npc")
 radius = 0.4
 height = 1.4
 
+[sub_resource type="StandardMaterial3D" id="Mat_enemy"]
+albedo_color = Color(0.9, 0.12, 0.08, 1)
+emission_enabled = true
+emission = Color(0.25, 0.02, 0.01, 1)
+
+[sub_resource type="CapsuleMesh" id="Mesh_enemy"]
+material = SubResource("Mat_enemy")
+radius = 0.42
+height = 1.5
+
+[sub_resource type="StandardMaterial3D" id="Mat_wall"]
+albedo_color = Color(0.18, 0.22, 0.26, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_wall"]
+material = SubResource("Mat_wall")
+size = Vector3(12, 3, 0.5)
+
+[sub_resource type="BoxShape3D" id="Shape_wall"]
+size = Vector3(12, 3, 0.5)
+
 [node name="Main" type="Node3D"]
+script = ExtResource("5_level")
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Env_1")
@@ -149,3 +173,143 @@ current = true
 
 [node name="RayCast3D" type="RayCast3D" parent="Player/SpringArm3D/Camera3D"]
 target_position = Vector3(0, 0, -80)
+
+[node name="Enemy1" type="CharacterBody3D" parent="." groups=["enemy"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0.75, -12)
+script = ExtResource("3_enemy")
+model_tint = Color(1, 0.68, 0.64, 1)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Enemy1"]
+mesh = SubResource("Mesh_enemy")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Enemy1"]
+shape = SubResource("CapsuleShape3D_1")
+
+[node name="HealthLabel" type="Label3D" parent="Enemy1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
+billboard = 1
+
+[node name="AttackTimer" type="Timer" parent="Enemy1"]
+
+[node name="Enemy2" type="CharacterBody3D" parent="." groups=["enemy"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.75, -10)
+script = ExtResource("3_enemy")
+model_tint = Color(0.7, 0.82, 1, 1)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Enemy2"]
+mesh = SubResource("Mesh_enemy")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Enemy2"]
+shape = SubResource("CapsuleShape3D_1")
+
+[node name="HealthLabel" type="Label3D" parent="Enemy2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
+billboard = 1
+
+[node name="AttackTimer" type="Timer" parent="Enemy2"]
+
+[node name="Enemy3" type="CharacterBody3D" parent="." groups=["enemy"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0.75, -16)
+script = ExtResource("3_enemy")
+model_tint = Color(0.72, 1, 0.7, 1)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Enemy3"]
+mesh = SubResource("Mesh_enemy")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Enemy3"]
+shape = SubResource("CapsuleShape3D_1")
+
+[node name="HealthLabel" type="Label3D" parent="Enemy3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
+billboard = 1
+
+[node name="AttackTimer" type="Timer" parent="Enemy3"]
+
+[node name="Enemy4" type="CharacterBody3D" parent="." groups=["enemy"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0.75, -16)
+script = ExtResource("3_enemy")
+model_tint = Color(1, 0.84, 0.58, 1)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Enemy4"]
+mesh = SubResource("Mesh_enemy")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Enemy4"]
+shape = SubResource("CapsuleShape3D_1")
+
+[node name="HealthLabel" type="Label3D" parent="Enemy4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 0)
+billboard = 1
+
+[node name="AttackTimer" type="Timer" parent="Enemy4"]
+
+[node name="WallNorth" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -19.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WallNorth"]
+mesh = SubResource("Mesh_wall")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WallNorth"]
+shape = SubResource("Shape_wall")
+
+[node name="WallWest" type="StaticBody3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -19.5, 1.5, -7)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WallWest"]
+mesh = SubResource("Mesh_wall")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WallWest"]
+shape = SubResource("Shape_wall")
+
+[node name="WallEast" type="StaticBody3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 19.5, 1.5, -7)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WallEast"]
+mesh = SubResource("Mesh_wall")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WallEast"]
+shape = SubResource("Shape_wall")
+
+[node name="AlleyCover1" type="StaticBody3D" parent="." groups=["cover"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.5, 0.625, -7)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="AlleyCover1"]
+mesh = SubResource("Mesh_cover")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="AlleyCover1"]
+shape = SubResource("Shape_cover")
+
+[node name="AlleyCover2" type="StaticBody3D" parent="." groups=["cover"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.5, 0.625, -13)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="AlleyCover2"]
+mesh = SubResource("Mesh_cover")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="AlleyCover2"]
+shape = SubResource("Shape_cover")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="Objective" type="Label" parent="HUD"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 24.0
+offset_bottom = 58.0
+grow_horizontal = 2
+horizontal_alignment = 1
+text = "LEVEL 1 - zbývá nepřátel: 4"
+
+[node name="PlayerStatus" type="Label" parent="HUD"]
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 220.0
+offset_bottom = 58.0
+text = "ŽIVOTY: 100 / 100"
+
+[node name="Crosshair" type="Control" parent="HUD"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("4_crosshair")

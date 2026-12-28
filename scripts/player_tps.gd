@@ -33,6 +33,7 @@ extends CharacterBody3D
 @export var shotgun_offset: Vector3 = Vector3(0.03, 0.04, 0.04)
 @export var crouch_cam_y: float = 1.05
 @export var stand_cam_y: float = 1.75
+@export var max_health: int = 100
 
 @onready var spring_arm: SpringArm3D = $SpringArm3D
 @onready var cam: Camera3D = $SpringArm3D/Camera3D
@@ -61,6 +62,7 @@ var anim_library: AnimationLibrary = null
 var loaded_anims: Dictionary = {}
 var current_anim_key: String = ""
 var spectator_cam: Camera3D = null
+var health: int = 100
 
 const PISTOL_SCENE_PATH := "res://assets/models/weapons/pistol/scene.gltf"
 const SHOTGUN_SCENE_PATH := "res://assets/models/weapons/shotgun/scene.gltf"
@@ -92,6 +94,8 @@ const ANIM_FILES := {
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	add_to_group("player")
+	health = max_health
 	floor_snap_length = 0.35
 	visuals.scale = Vector3.ONE
 	_load_character_model()
@@ -135,6 +139,9 @@ func _load_character_model() -> void:
 
 	if visuals.has_node("Body"): visuals.get_node("Body").visible = false
 	if visuals.has_node("Mohawk"): visuals.get_node("Mohawk").visible = false
+	if not _is_female():
+		_apply_punk_leather_jacket()
+		_add_punk_mohawk()
 
 	anim_player = _find_animation_player(inst)
 	if not anim_player:
@@ -156,6 +163,74 @@ func _load_character_model() -> void:
 		print("MODEL=", GameState.selected_character, " SKEL_PATH=", inst.get_path_to(skeleton), " BONES=", skeleton.get_bone_count(), " HANDS=", hand_bones)
 	else:
 		print("CHYBA: Skeleton3D nenalezen u ", GameState.selected_character)
+
+func _add_punk_mohawk() -> void:
+	if not skeleton:
+		return
+	var head_bone := _find_head_bone(skeleton)
+	if head_bone.is_empty():
+		push_warning("Head bone not found; punk mohawk was skipped.")
+		return
+
+	var attachment := BoneAttachment3D.new()
+	attachment.name = "PunkMohawkAttachment"
+	attachment.bone_name = head_bone
+	attachment.bone_idx = skeleton.find_bone(head_bone)
+	skeleton.add_child(attachment)
+
+	var crest := Node3D.new()
+	crest.name = "PunkMohawk"
+	attachment.add_child(crest)
+
+	var hair_material := StandardMaterial3D.new()
+	hair_material.albedo_color = Color(0.95, 0.06, 0.48)
+	hair_material.roughness = 0.8
+	var ridge := MeshInstance3D.new()
+	ridge.name = "MohawkRidge"
+	var ridge_mesh := BoxMesh.new()
+	ridge_mesh.size = Vector3(0.1, 0.13, 0.42)
+	ridge.mesh = ridge_mesh
+	ridge.material_override = hair_material
+	ridge.position.y = 0.15
+	crest.add_child(ridge)
+
+	var spike_mesh := CylinderMesh.new()
+	spike_mesh.top_radius = 0.0
+	spike_mesh.bottom_radius = 0.055
+	spike_mesh.height = 0.3
+	spike_mesh.radial_segments = 5
+
+	for spike_index in range(7):
+		var spike := MeshInstance3D.new()
+		spike.mesh = spike_mesh
+		spike.material_override = hair_material
+		spike.position = Vector3(0.0, 0.32, -0.15 + spike_index * 0.05)
+		crest.add_child(spike)
+
+func _find_head_bone(skel: Skeleton3D) -> String:
+	for bone_index in range(skel.get_bone_count()):
+		var bone_name: String = skel.get_bone_name(bone_index).to_lower()
+		if "head" in bone_name and "end" not in bone_name:
+			return skel.get_bone_name(bone_index)
+	return ""
+
+func _apply_punk_leather_jacket() -> void:
+	var leather_texture := load("res://assets/models/characters/player/hrac-kluk-leather.png") as Texture2D
+	if not leather_texture or not char_model:
+		push_warning("Punk jacket texture could not be loaded.")
+		return
+
+	for mesh_instance: MeshInstance3D in char_model.find_children("*", "MeshInstance3D", true, false):
+		if not mesh_instance.mesh or "suit" not in mesh_instance.name.to_lower():
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var source_material: Material = mesh_instance.get_active_material(surface_index)
+			if source_material is StandardMaterial3D:
+				var jacket_material := source_material.duplicate() as StandardMaterial3D
+				jacket_material.albedo_texture = leather_texture
+				jacket_material.roughness = 0.42
+				jacket_material.metallic = 0.0
+				mesh_instance.set_surface_override_material(surface_index, jacket_material)
 
 func _attach_weapons_to_hand() -> void:
 	if not skeleton:
@@ -710,3 +785,15 @@ func _shoot() -> void:
 		var res := space.intersect_ray(query)
 		if res and res.collider and res.collider.has_method("take_hit"):
 			res.collider.take_hit(damage)
+
+
+func take_damage(damage: int) -> void:
+	health = max(0, health - damage)
+	if health == 0:
+		global_position = Vector3(-2.5, 0.9, 1.5)
+		velocity = Vector3.ZERO
+		health = max_health
+
+
+func get_health() -> int:
+	return health
