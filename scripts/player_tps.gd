@@ -12,6 +12,7 @@ extends CharacterBody3D
 @export var crouch_model_y_offset: float = -0.92
 @export var anim_blend_time: float = 0.16
 @export var strip_hips_position_tracks: bool = true
+@export var use_crouch_anims: bool = false
 
 @onready var spring_arm: SpringArm3D = $SpringArm3D
 @onready var cam: Camera3D = $SpringArm3D/Camera3D
@@ -295,15 +296,22 @@ func _update_animation_state(input_dir: Vector2) -> void:
 		return
 
 	if is_crouching or is_in_cover:
-		if moving:
-			if abs(input_dir.x) > 0.5 and abs(input_dir.y) < 0.35:
-				var s_keys := ["crouch_strafe_left", "crouch_walk"] if input_dir.x < 0 else ["crouch_strafe_right", "crouch_walk"]
-				_play_first_available(s_keys, clamp(horiz_speed / crouch_speed, 0.7, 1.3))
+		if use_crouch_anims:
+			if moving:
+				if abs(input_dir.x) > 0.5 and abs(input_dir.y) < 0.35:
+					var s_keys := ["crouch_strafe_left", "crouch_walk"] if input_dir.x < 0 else ["crouch_strafe_right", "crouch_walk"]
+					_play_first_available(s_keys, clamp(horiz_speed / crouch_speed, 0.7, 1.3))
+				else:
+					_play_first_available(["crouch_walk", "pistol_walk"], clamp(horiz_speed / crouch_speed, 0.7, 1.3))
 			else:
-				_play_first_available(["crouch_walk", "pistol_walk"], clamp(horiz_speed / crouch_speed, 0.7, 1.3))
+				_play_first_available(["crouch_idle", "pistol_idle", "idle"], 1.0)
+			return
 		else:
-			_play_first_available(["crouch_idle", "pistol_idle", "idle"], 1.0)
-		return
+			if moving:
+				_play_first_available(["pistol_walk", "jog", "run"], clamp(horiz_speed / crouch_speed, 0.65, 1.1))
+			else:
+				_play_first_available(["pistol_idle", "idle"], 1.0)
+			return
 
 	if moving:
 		if current_weapon == 1:
