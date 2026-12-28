@@ -63,6 +63,9 @@ var loaded_anims: Dictionary = {}
 var current_anim_key: String = ""
 var spectator_cam: Camera3D = null
 var health: int = 100
+var pistol_audio: AudioStreamPlayer
+var shotgun_audio: AudioStreamPlayer
+const FX := preload("res://scripts/fx.gd")
 
 const PISTOL_SCENE_PATH := "res://assets/models/weapons/pistol/scene.gltf"
 const SHOTGUN_SCENE_PATH := "res://assets/models/weapons/shotgun/scene.gltf"
@@ -95,6 +98,13 @@ const ANIM_FILES := {
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	add_to_group("player")
+	pistol_audio = AudioStreamPlayer.new()
+	pistol_audio.stream = FX.shot_sound(0.25, 22.0, 150.0)
+	pistol_audio.max_polyphony = 4
+	add_child(pistol_audio)
+	shotgun_audio = AudioStreamPlayer.new()
+	shotgun_audio.stream = FX.shot_sound(0.7, 7.0, 65.0)
+	add_child(shotgun_audio)
 	health = max_health
 	floor_snap_length = 0.35
 	visuals.scale = Vector3.ONE
@@ -141,7 +151,8 @@ func _load_character_model() -> void:
 	if visuals.has_node("Mohawk"): visuals.get_node("Mohawk").visible = false
 	if not _is_female():
 		_apply_punk_leather_jacket()
-		_add_punk_mohawk()
+		_add_back_hedgehog()
+		_shave_head()
 
 	anim_player = _find_animation_player(inst)
 	if not anim_player:
@@ -185,27 +196,107 @@ func _add_punk_mohawk() -> void:
 	var hair_material := StandardMaterial3D.new()
 	hair_material.albedo_color = Color(0.95, 0.06, 0.48)
 	hair_material.roughness = 0.8
-	var ridge := MeshInstance3D.new()
-	ridge.name = "MohawkRidge"
-	var ridge_mesh := BoxMesh.new()
-	ridge_mesh.size = Vector3(0.1, 0.13, 0.42)
-	ridge.mesh = ridge_mesh
-	ridge.material_override = hair_material
-	ridge.position.y = 0.15
-	crest.add_child(ridge)
 
-	var spike_mesh := CylinderMesh.new()
-	spike_mesh.top_radius = 0.0
-	spike_mesh.bottom_radius = 0.055
-	spike_mesh.height = 0.3
-	spike_mesh.radial_segments = 5
-
-	for spike_index in range(7):
+	# vyska lebky podle kosti, hroty po oblouku od cela k zatylku
+	var top := skeleton.find_bone(head_bone + "Top_End")
+	var h := skeleton.get_bone_rest(top).origin.length() if top >= 0 else 0.19
+	var r := h * 0.55
+	var center := Vector3(0.0, h - r - 0.008, 0.01)
+	var count := 15
+	for i in range(count):
+		var t := float(i) / (count - 1)
+		var angle := deg_to_rad(lerpf(55.0, -105.0, t))
+		var spike_len := r * (0.45 + 0.4 * sin(PI * t))
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.0
+		mesh.bottom_radius = r * 0.22
+		mesh.height = spike_len
+		mesh.radial_segments = 8
 		var spike := MeshInstance3D.new()
-		spike.mesh = spike_mesh
+		spike.mesh = mesh
 		spike.material_override = hair_material
-		spike.position = Vector3(0.0, 0.32, -0.15 + spike_index * 0.05)
+		var out := Vector3(0.0, cos(angle), sin(angle))
+		spike.position = center + out * (r + spike_len * 0.5)
+		spike.rotation.x = angle
+		spike.scale.x = 0.45
 		crest.add_child(spike)
+
+func _shave_head() -> void:
+	# vlasy namalovane v texture kuze prekryje barvou pleti
+	var body: MeshInstance3D
+	for m: MeshInstance3D in char_model.find_children("*", "MeshInstance3D", true, false):
+		if m.name.ends_with("Body"):
+			body = m
+	var head := skeleton.find_bone("mixamorig_Head") if skeleton else -1
+	if not body or head < 0:
+		return
+	var mat := body.get_active_material(0).duplicate() as StandardMaterial3D
+	var img := mat.albedo_texture.get_image()
+	if img.is_compressed():
+		img.decompress()
+	var h := skeleton.get_bone_global_rest(head).origin
+	var size := Vector2(img.get_size())
+	var arr := body.mesh.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	var skin := Color(0, 0, 0)
+	var samples := 0
+	var scalp := []
+	for t in range(0, idx.size(), 3):
+		var c := (verts[idx[t]] + verts[idx[t + 1]] + verts[idx[t + 2]]) / 3.0 - h
+		var uv := [uvs[idx[t]] * size, uvs[idx[t + 1]] * size, uvs[idx[t + 2]] * size]
+		if c.y > 0.115 or (c.y > 0.02 and c.z < 0.035):
+			scalp.append(uv)
+		elif c.y > 0.09 and c.z > 0.08:
+			var mid: Vector2 = (uv[0] + uv[1] + uv[2]) / 3.0
+			var px := img.get_pixelv(Vector2i(mid))
+			if px.get_luminance() > 0.3:
+				skin += px
+				samples += 1
+	if samples == 0:
+		return
+	skin /= samples
+	skin.a = 1.0
+	for uv in scalp:
+		var lo: Vector2 = uv[0].min(uv[1]).min(uv[2]) - Vector2(2, 2)
+		var hi: Vector2 = uv[0].max(uv[1]).max(uv[2]) + Vector2(2, 2)
+		for y in range(maxi(int(lo.y), 0), mini(int(hi.y) + 1, img.get_height())):
+			for x in range(maxi(int(lo.x), 0), mini(int(hi.x) + 1, img.get_width())):
+				img.set_pixel(x, y, skin)
+	img.generate_mipmaps()
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	body.set_surface_override_material(0, mat)
+
+func _add_back_hedgehog() -> void:
+	for m: MeshInstance3D in char_model.find_children("*", "MeshInstance3D", true, false):
+		if m.name.ends_with("Hair"):
+			m.visible = false
+		elif m.name.ends_with("Suit"):
+			m.layers |= 2 # nastrik se promita jen na bundu
+	var bone := skeleton.find_bone("mixamorig_Spine2") if skeleton else -1
+	if bone < 0:
+		return
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128">'
+	svg += '<path fill="#e8e8e8" d="M20 96L8 80L22 78L10 60L27 62L20 42L38 50L36 30L52 44L60 50Q70 46 88 60L116 82Q118 90 108 92Q94 108 70 108Q40 108 20 96Z"/>'
+	svg += '<path fill="#ff1a9d" d="M38 46L30 10L49 32L51 4L63 32L75 6L76 37L98 18L86 52L66 48Z"/>'
+	svg += '<circle fill="#111" cx="82" cy="74" r="6"/><circle fill="#111" cx="113" cy="85" r="7"/>'
+	svg += '<path stroke="#111" stroke-width="5" d="M70 61L93 69"/>'
+	svg += '<path stroke="#e8e8e8" stroke-width="4" stroke-linecap="round" d="M34 106v16M62 110v10M90 102v14"/></svg>'
+	var img := Image.new()
+	img.load_svg_from_string(svg, 4.0)
+	img.generate_mipmaps()
+
+	var attach := BoneAttachment3D.new()
+	attach.bone_name = "mixamorig_Spine2"
+	skeleton.add_child(attach)
+	var decal := Decal.new()
+	decal.texture_albedo = ImageTexture.create_from_image(img)
+	decal.size = Vector3(0.3, 0.22, 0.3)
+	decal.cull_mask = 2
+	var want := Transform3D(Basis(Vector3.LEFT, Vector3.FORWARD, Vector3.DOWN), Vector3(0.0, 1.32, -0.17))
+	decal.transform = skeleton.get_bone_global_rest(bone).affine_inverse() * want
+	attach.add_child(decal)
 
 func _find_head_bone(skel: Skeleton3D) -> String:
 	for bone_index in range(skel.get_bone_count()):
@@ -616,7 +707,7 @@ func _physics_process(delta: float) -> void:
 		is_in_cover = false
 
 	var prev_crouch := is_crouching
-	var want_crouch := Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_C)
+	var want_crouch := Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_C) or is_in_cover
 	if is_crouching and not want_crouch and test_move(global_transform, Vector3.UP * 0.65):
 		want_crouch = true # nad hlavou neni misto
 	if want_crouch != is_crouching:
@@ -767,6 +858,7 @@ func _shoot() -> void:
 	var damage := 25 if current_weapon == 1 else 12
 	fire_cooldown = 0.22 if current_weapon == 1 else 0.75
 	shoot_anim_timer = 0.25
+	(pistol_audio if current_weapon == 1 else shotgun_audio).play()
 
 	var base_dir := -ray.global_transform.basis.z
 	for i in range(pellets):
@@ -783,7 +875,9 @@ func _shoot() -> void:
 		)
 		query.exclude = [self]
 		var res := space.intersect_ray(query)
-		if res and res.collider and res.collider.has_method("take_hit"):
+		if res and res.collider and res.collider.has_method("take_shot"):
+			res.collider.take_shot(damage, cam.global_position, cam.global_position + shot_dir * 80.0)
+		elif res and res.collider and res.collider.has_method("take_hit"):
 			res.collider.take_hit(damage)
 
 

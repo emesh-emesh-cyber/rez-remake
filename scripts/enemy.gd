@@ -17,6 +17,17 @@ var anim_library: AnimationLibrary
 var loaded_anims: Dictionary = {}
 var current_anim: String = ""
 var is_dead: bool = false
+var shot_audio: AudioStreamPlayer3D
+const FX := preload("res://scripts/fx.gd")
+# zona: [kosti za sebou], polomer, nasobic poskozeni
+const ZONES := {
+	"HLAVA": [["Head", "HeadTop_End"], 0.13, 4.0],
+	"TRUP": [["Hips", "Spine2"], 0.19, 1.0],
+	"LEVA RUKA": [["LeftArm", "LeftForeArm", "LeftHand"], 0.08, 0.5],
+	"PRAVA RUKA": [["RightArm", "RightForeArm", "RightHand"], 0.08, 0.5],
+	"LEVA NOHA": [["LeftUpLeg", "LeftLeg", "LeftFoot"], 0.11, 0.6],
+	"PRAVA NOHA": [["RightUpLeg", "RightLeg", "RightFoot"], 0.11, 0.6],
+}
 
 @onready var health_label: Label3D = $HealthLabel
 @onready var attack_timer: Timer = $AttackTimer
@@ -41,6 +52,10 @@ func _ready() -> void:
 	attack_timer.timeout.connect(_attack)
 	attack_timer.start()
 	_play_animation("idle")
+	shot_audio = AudioStreamPlayer3D.new()
+	shot_audio.stream = FX.shot_sound(0.3, 16.0, 110.0)
+	shot_audio.position.y = 0.5
+	add_child(shot_audio)
 
 
 func _physics_process(delta: float) -> void:
@@ -83,8 +98,8 @@ func _attack() -> void:
 	if is_dead or not is_instance_valid(player):
 		return
 
-	var origin := global_position + Vector3.UP * 0.8
-	var destination := player.global_position + Vector3.UP * 0.7
+	var origin := global_position + Vector3.UP * 0.4
+	var destination: Vector3 = player.get_node("CollisionShape3D").global_position
 	var distance := origin.distance_to(destination)
 	if distance > attack_range:
 		return
@@ -92,8 +107,46 @@ func _attack() -> void:
 	var query := PhysicsRayQueryParameters3D.create(origin, destination)
 	query.exclude = [self]
 	var result := get_world_3d().direct_space_state.intersect_ray(query)
+	shot_audio.play()
 	if result and result.collider and result.collider.has_method("take_damage"):
 		result.collider.take_damage(attack_damage)
+
+
+func take_shot(damage: int, from: Vector3, to: Vector3) -> void:
+	if is_dead:
+		return
+	if not skeleton:
+		take_hit(damage)
+		return
+	var best := ""
+	var best_gap := 0.0
+	var point := Vector3.ZERO
+	for zone: String in ZONES:
+		var bones: Array = ZONES[zone][0]
+		for i in range(bones.size() - 1):
+			var a := _bone_pos(bones[i])
+			var b := _bone_pos(bones[i + 1])
+			var near := Geometry3D.get_closest_points_between_segments(from, to, a, b)
+			var gap: float = near[0].distance_to(near[1]) - ZONES[zone][1]
+			if gap < best_gap:
+				best = zone
+				best_gap = gap
+				point = near[0]
+	if best == "":
+		return # kulka proletela vedle tela
+	var mult: float = ZONES[best][2]
+	FX.blood(get_tree().current_scene, point, (to - from).normalized(), 40 if best == "HLAVA" else 16)
+	if "NOHA" in best:
+		move_speed = maxf(move_speed * 0.7, 0.6)
+	take_hit(int(damage * mult))
+	health_label.text += "  " + best
+
+
+func _bone_pos(bone: String) -> Vector3:
+	var i := skeleton.find_bone("mixamorig_" + bone)
+	if i < 0:
+		return global_position
+	return skeleton.global_transform * skeleton.get_bone_global_pose(i).origin
 
 
 func take_hit(damage: int) -> void:
@@ -110,20 +163,6 @@ func take_hit(damage: int) -> void:
 		velocity.x = 0.0
 		velocity.z = 0.0
 		_play_animation("death")
-		if anim_player and loaded_anims.has("death"):
-			await get_tree().create_timer(maxf(anim_player.current_animation_length, 0.1)).timeout
-			if is_instance_valid(anim_player):
-				anim_player.stop(true)
-		_lay_down_corpse()
-
-
-func _lay_down_corpse() -> void:
-	if not is_instance_valid(character_model):
-		return
-	var fall := create_tween()
-	fall.set_parallel(true)
-	fall.tween_property(character_model, "rotation:x", PI * 0.5, 0.45)
-	fall.tween_property(character_model, "position:y", -0.7, 0.45)
 
 
 func _load_character_model() -> void:
@@ -183,14 +222,14 @@ func _load_animations() -> void:
 			if not source_list.is_empty():
 				var source_animation := source_player.get_animation(source_list[0])
 				var animation := source_animation.duplicate() as Animation
-				_remap_animation(animation, skeleton_path, target_prefix)
+				_remap_animation(animation, skeleton_path, target_prefix, source_skeleton)
 				animation.loop_mode = Animation.LOOP_LINEAR if key in ["idle", "run"] else Animation.LOOP_NONE
 				anim_library.add_animation(key, animation)
 				loaded_anims[key] = "level_enemy/" + key
 		source_scene.free()
 
 
-func _remap_animation(animation: Animation, skeleton_path: NodePath, target_prefix: String) -> void:
+func _remap_animation(animation: Animation, skeleton_path: NodePath, target_prefix: String, source_skeleton: Skeleton3D) -> void:
 	var remove_tracks: Array[int] = []
 	for track_index in range(animation.get_track_count()):
 		var track_path := animation.track_get_path(track_index)
@@ -198,8 +237,17 @@ func _remap_animation(animation: Animation, skeleton_path: NodePath, target_pref
 		if animation.track_get_type(track_index) == Animation.TYPE_POSITION_3D and (
 			bone_name.is_empty() or "hips" in bone_name.to_lower()
 		):
-			remove_tracks.append(track_index)
-			continue
+			# zachovat jen vysku boku, jinak telo pada ve vzduchu
+			var src := source_skeleton.find_bone(bone_name)
+			var dst := skeleton.find_bone(target_prefix + "Hips")
+			if src < 0 or dst < 0:
+				remove_tracks.append(track_index)
+				continue
+			var rest := skeleton.get_bone_rest(dst).origin
+			var ratio := rest.y / source_skeleton.get_bone_rest(src).origin.y
+			for k in range(animation.track_get_key_count(track_index)):
+				var v: Vector3 = animation.track_get_key_value(track_index, k)
+				animation.track_set_key_value(track_index, k, Vector3(rest.x, v.y * ratio, rest.z))
 		if bone_name.is_empty():
 			continue
 		var separator := bone_name.find("_")
