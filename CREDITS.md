@@ -19,3 +19,12 @@ https://sketchfab.com/3d-models/dog-puppy-72331763040e4314b154f84348fe0957
 "Businessman in a Wheelchair" by restore50, CC BY 4.0
 https://sketchfab.com/3d-models/businessman-in-a-wheelchair-f7d24dbf64344bd2a1000bb24f073dc6
 License: http://creativecommons.org/licenses/by/4.0/
+
+## Pes
+"Dog Puppy" by kenchoo, CC BY 4.0
+https://sketchfab.com/3d-models/dog-puppy-72331763040e4314b154f84348fe0957
+
+## Vozickar
+"Businessman in a Wheelchair" by restore50, CC BY 4.0
+https://sketchfab.com/3d-models/businessman-in-a-wheelchair-f7d24dbf64344bd2a1000bb24f073dc6
+License: http://creativecommons.org/licenses/by/4.0/

@@ -153,6 +153,7 @@ func _load_character_model() -> void:
 		_apply_punk_leather_jacket()
 		_add_back_hedgehog()
 		_shave_head()
+		_add_punk_mohawk()
 
 	anim_player = _find_animation_player(inst)
 	if not anim_player:
@@ -201,7 +202,7 @@ func _add_punk_mohawk() -> void:
 	var top := skeleton.find_bone(head_bone + "Top_End")
 	var h := skeleton.get_bone_rest(top).origin.length() if top >= 0 else 0.19
 	var r := h * 0.55
-	var center := Vector3(0.0, h - r - 0.008, 0.01)
+	var center := Vector3(0.0, h - r - 0.03, 0.01)
 	var count := 15
 	for i in range(count):
 		var t := float(i) / (count - 1)
