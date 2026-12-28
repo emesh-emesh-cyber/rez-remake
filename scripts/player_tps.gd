@@ -36,13 +36,19 @@ var current_anim_key: String = ""
 
 const ANIM_FILES := {
 	"idle": "res://assets/anims/idle.fbx",
+	"pistol_idle": "res://assets/anims/pistol-idle.fbx",
+	"pistol_walk": "res://assets/anims/pistol-walk.fbx",
+	"pistol_run": "res://assets/anims/pistol-run.fbx",
+	"pistol_strafe": "res://assets/anims/pistol-strafe-both.fbx",
+	"pistol_jump": "res://assets/anims/pistol-jump-at-place.fbx",
+	"pistol_run_jump": "res://assets/anims/pistol-running-jump.fbx",
+	"shoot_pistol": "res://assets/anims/pistol-shooting.fbx",
 	"run": "res://assets/anims/rifle-run.fbx",
 	"jog": "res://assets/anims/jog-forward.fbx",
 	"run_back": "res://assets/anims/backwards-rifle-run.fbx",
 	"jump": "res://assets/anims/rifle-jump.fbx",
 	"crouch_idle": "res://assets/anims/rifle-crouch-idle.fbx",
 	"crouch_walk": "res://assets/anims/rifle-crouch-walk.fbx",
-	"shoot_pistol": "res://assets/anims/pistol-shooting.fbx",
 	"shoot_rifle": "res://assets/anims/rifle-firing.fbx",
 	"death": "res://assets/anims/rifle-run-to-dying.fbx",
 }
@@ -111,7 +117,10 @@ func _load_external_animations() -> void:
 					var dup := src_anim.duplicate() as Animation
 					if skel_path != NodePath(""):
 						_remap_and_clean_tracks(dup, skel_path)
-					if key in ["idle", "run", "jog", "run_back", "crouch_idle", "crouch_walk"]:
+					if key in [
+						"idle", "pistol_idle", "pistol_walk", "pistol_run", "pistol_strafe",
+						"run", "jog", "run_back", "crouch_idle", "crouch_walk"
+					]:
 						dup.loop_mode = Animation.LOOP_LINEAR
 					else:
 						dup.loop_mode = Animation.LOOP_NONE
@@ -157,14 +166,18 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
 			return found
 	return null
 
-func _play_anim(key: String, speed_scale: float = 1.0) -> void:
-	if not anim_player or not loaded_anims.has(key):
+func _play_first_available(keys: Array, speed_scale: float = 1.0) -> void:
+	if not anim_player:
 		return
-	var full_name: String = loaded_anims[key]
-	if current_anim_key != key or anim_player.current_animation != full_name:
-		current_anim_key = key
-		anim_player.play(full_name, anim_blend_time)
-	anim_player.speed_scale = clamp(speed_scale, 0.5, 1.8)
+	for key in keys:
+		var k := String(key)
+		if loaded_anims.has(k):
+			var full_name: String = loaded_anims[k]
+			if current_anim_key != k or anim_player.current_animation != full_name:
+				current_anim_key = k
+				anim_player.play(full_name, anim_blend_time)
+			anim_player.speed_scale = clamp(speed_scale, 0.5, 1.8)
+			return
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -207,7 +220,6 @@ func _physics_process(delta: float) -> void:
 
 	is_crouching = Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_C) or is_in_cover
 
-	# Kameru jen posouváme, model NENATAHUJEME (žádné visuals.scale.y)
 	var target_cam_y := 1.18 if is_crouching else 1.75
 	spring_arm.position.y = lerp(spring_arm.position.y, target_cam_y, 14.0 * delta)
 	if char_model is Node3D:
@@ -258,29 +270,50 @@ func _physics_process(delta: float) -> void:
 
 func _update_animation_state(input_dir: Vector2) -> void:
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
-	if shoot_anim_timer > 0.0:
-		var shoot_key := "shoot_pistol" if current_weapon == 1 else "shoot_rifle"
-		if loaded_anims.has(shoot_key):
-			_play_anim(shoot_key, 1.1)
-			return
-	if grounded_grace_timer <= 0.0 and not is_on_floor():
-		_play_anim("jump", 1.0)
-		return
 	var moving := horiz_speed > 0.35
+
+	if shoot_anim_timer > 0.0:
+		if current_weapon == 1:
+			_play_first_available(["shoot_pistol", "shoot_rifle"], 1.15)
+		else:
+			_play_first_available(["shoot_rifle", "shoot_pistol"], 1.15)
+		return
+
+	if grounded_grace_timer <= 0.0 and not is_on_floor():
+		if current_weapon == 1:
+			var j_keys := ["pistol_run_jump", "pistol_jump", "jump"] if moving else ["pistol_jump", "jump"]
+			_play_first_available(j_keys, 1.0)
+		else:
+			_play_first_available(["jump", "pistol_jump"], 1.0)
+		return
+
 	if is_crouching or is_in_cover:
 		if moving:
-			_play_anim("crouch_walk", clamp(horiz_speed / crouch_speed, 0.7, 1.3))
+			_play_first_available(["crouch_walk", "pistol_walk"], clamp(horiz_speed / crouch_speed, 0.7, 1.3))
 		else:
-			_play_anim("crouch_idle", 1.0)
+			_play_first_available(["crouch_idle", "pistol_idle", "idle"], 1.0)
 		return
+
 	if moving:
-		if input_dir.y > 0.1:
-			_play_anim("run_back", clamp(horiz_speed / speed, 0.75, 1.35))
+		if current_weapon == 1:
+			if abs(input_dir.x) > 0.5 and abs(input_dir.y) < 0.3:
+				_play_first_available(["pistol_strafe", "pistol_walk", "pistol_run"], clamp(horiz_speed / speed, 0.75, 1.35))
+			elif input_dir.y > 0.1:
+				_play_first_available(["run_back", "pistol_walk"], clamp(horiz_speed / speed, 0.75, 1.35))
+			elif horiz_speed > speed * 0.65:
+				_play_first_available(["pistol_run", "pistol_walk", "run"], clamp(horiz_speed / speed, 0.8, 1.35))
+			else:
+				_play_first_available(["pistol_walk", "pistol_run", "jog"], clamp(horiz_speed / speed, 0.75, 1.3))
 		else:
-			var run_key := "run" if loaded_anims.has("run") else "jog"
-			_play_anim(run_key, clamp(horiz_speed / speed, 0.8, 1.35))
+			if input_dir.y > 0.1:
+				_play_first_available(["run_back", "run"], clamp(horiz_speed / speed, 0.75, 1.35))
+			else:
+				_play_first_available(["run", "jog", "pistol_run"], clamp(horiz_speed / speed, 0.8, 1.35))
 	else:
-		_play_anim("idle", 1.0)
+		if current_weapon == 1:
+			_play_first_available(["pistol_idle", "idle"], 1.0)
+		else:
+			_play_first_available(["idle", "pistol_idle"], 1.0)
 
 func _try_enter_cover() -> void:
 	var space := get_world_3d().direct_space_state
