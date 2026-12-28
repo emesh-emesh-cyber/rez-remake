@@ -422,7 +422,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			_shoot()
 
-@export var pistol_fix_deg: Vector3 = Vector3.ZERO
+@export var pistol_fix_deg: Vector3 = Vector3(0.0, 0.0, -180.0)
 
 func _turn_pistol(axis: Vector3) -> void:
 	var q := Basis(axis, PI / 2.0) * Basis.from_euler(pistol_fix_deg * PI / 180.0)
@@ -440,6 +440,8 @@ func _apply_weapon_transforms() -> void:
 			pistol_node.rotate_object_local(Vector3.UP, deg_to_rad(pistol_yaw_offset_deg))
 		if pistol_flip_180:
 			pistol_node.rotate_object_local(Vector3.UP, PI)
+		if pistol_fix_deg != Vector3.ZERO:
+			pistol_node.basis = Basis.from_euler(pistol_fix_deg * PI / 180.0) * pistol_node.basis
 		_fit_pistol()
 	if shotgun_node:
 		shotgun_node.scale = shotgun_scale
