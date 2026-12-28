@@ -8,11 +8,18 @@ extends CharacterBody3D
 @export var accel_ground: float = 14.0
 @export var decel_ground: float = 18.0
 @export var accel_air: float = 4.5
-@export var model_y_offset: float = -0.92
-@export var crouch_model_y_offset: float = -0.92
-@export var anim_blend_time: float = 0.16
-@export var strip_hips_position_tracks: bool = true
+
+@export var male_y_offset: float = -0.92
+@export var male_crouch_y_offset: float = -0.58
+@export var female_y_offset: float = -0.92
+@export var female_crouch_y_offset: float = -0.58
 @export var use_crouch_anims: bool = false
+@export var strip_hips_position_tracks: bool = true
+@export var anim_blend_time: float = 0.16
+
+@export var pistol_scale: Vector3 = Vector3(0.18, 0.18, 0.18)
+@export var shotgun_scale: Vector3 = Vector3(0.22, 0.22, 0.22)
+@export var weapon_rotation_deg: Vector3 = Vector3(0, 90, 0)
 
 @onready var spring_arm: SpringArm3D = $SpringArm3D
 @onready var cam: Camera3D = $SpringArm3D/Camera3D
@@ -30,10 +37,19 @@ var shoot_anim_timer: float = 0.0
 var grounded_grace_timer: float = 0.0
 
 var char_model: Node = null
+var skeleton: Skeleton3D = null
+var hand_attach: BoneAttachment3D = null
+var pistol_node: Node3D = null
+var shotgun_node: Node3D = null
+var muzzle_marker: Marker3D = null
+
 var anim_player: AnimationPlayer = null
 var anim_library: AnimationLibrary = null
 var loaded_anims: Dictionary = {}
 var current_anim_key: String = ""
+
+const PISTOL_SCENE_PATH := "res://assets/models/glock_19_gen_6/scene.gltf"
+const SHOTGUN_SCENE_PATH := "res://assets/models/shotgun_with_animation/scene.gltf"
 
 const ANIM_FILES := {
 	"idle": "res://assets/anims/idle.fbx",
@@ -66,12 +82,20 @@ func _ready() -> void:
 	visuals.scale = Vector3.ONE
 	_load_character_model()
 	_load_external_animations()
+	_attach_weapons_to_hand()
 	_update_weapon_visual()
 
+func _is_female() -> bool:
+	return GameState.selected_character == "holka"
+
+func _stand_y_offset() -> float:
+	return female_y_offset if _is_female() else male_y_offset
+
+func _crouch_y_offset() -> float:
+	return female_crouch_y_offset if _is_female() else male_crouch_y_offset
+
 func _load_character_model() -> void:
-	var model_path := "res://assets/models/hrac-kluk.fbx"
-	if GameState.selected_character == "holka":
-		model_path = "res://assets/models/hrac-holka.fbx"
+	var model_path := "res://assets/models/hrac-holka.fbx" if _is_female() else "res://assets/models/hrac-kluk.fbx"
 	if not ResourceLoader.exists(model_path):
 		print("CHYBA: Model nenalezen: ", model_path)
 		return
@@ -80,11 +104,13 @@ func _load_character_model() -> void:
 		return
 	var inst := scene.instantiate()
 	inst.name = "CharModel"
-	inst.position = Vector3(0, model_y_offset, 0)
+	inst.position = Vector3(0, _stand_y_offset(), 0)
 	inst.rotation_degrees = Vector3(0, 180, 0)
 	inst.scale = Vector3.ONE
 	visuals.add_child(inst)
 	char_model = inst
+	skeleton = _find_skeleton(inst)
+
 	if visuals.has_node("Body"): visuals.get_node("Body").visible = false
 	if visuals.has_node("Mohawk"): visuals.get_node("Mohawk").visible = false
 
@@ -99,10 +125,81 @@ func _load_character_model() -> void:
 	if not anim_player.has_animation_library(lib_name):
 		anim_player.add_animation_library(lib_name, anim_library)
 
+	if skeleton:
+		var hand_bones: Array[String] = []
+		for i in range(skeleton.get_bone_count()):
+			var b := skeleton.get_bone_name(i)
+			if "hand" in b.to_lower():
+				hand_bones.append(b)
+		print("MODEL=", GameState.selected_character, " BONES=", skeleton.get_bone_count(), " HANDS=", hand_bones)
+
+func _attach_weapons_to_hand() -> void:
+	if not skeleton:
+		print("VAROVANI: Skeleton3D nenalezen, zbrane nepripojeny.")
+		return
+
+	var bone_name := _find_right_hand_bone(skeleton)
+	if bone_name == "":
+		print("VAROVANI: Kost prave ruky nenalezena.")
+		return
+
+	hand_attach = BoneAttachment3D.new()
+	hand_attach.name = "RightHandAttachment"
+	hand_attach.bone_name = bone_name
+	skeleton.add_child(hand_attach)
+
+	muzzle_marker = Marker3D.new()
+	muzzle_marker.name = "Muzzle"
+	muzzle_marker.position = Vector3(0, 0, -0.45)
+	hand_attach.add_child(muzzle_marker)
+
+	if ResourceLoader.exists(PISTOL_SCENE_PATH):
+		pistol_node = _instantiate_weapon(PISTOL_SCENE_PATH, "PistolModel", pistol_scale)
+		if pistol_node:
+			hand_attach.add_child(pistol_node)
+			print("Pripojena pistole: ", PISTOL_SCENE_PATH)
+	else:
+		print("VAROVANI: Pistole nenalezena: ", PISTOL_SCENE_PATH)
+
+	if ResourceLoader.exists(SHOTGUN_SCENE_PATH):
+		shotgun_node = _instantiate_weapon(SHOTGUN_SCENE_PATH, "ShotgunModel", shotgun_scale)
+		if shotgun_node:
+			hand_attach.add_child(shotgun_node)
+			print("Pripojena brokovnice: ", SHOTGUN_SCENE_PATH)
+	else:
+		print("VAROVANI: Brokovnice nenalezena: ", SHOTGUN_SCENE_PATH)
+
+func _instantiate_weapon(path: String, node_name: String, sc: Vector3) -> Node3D:
+	var packed := load(path) as PackedScene
+	if not packed:
+		return null
+	var inst := packed.instantiate()
+	if inst is Node3D:
+		var n := inst as Node3D
+		n.name = node_name
+		n.scale = sc
+		n.rotation_degrees = weapon_rotation_deg
+		return n
+	return null
+
+func _find_right_hand_bone(skel: Skeleton3D) -> String:
+	var preferred := [
+		"mixamorig:RightHand", "mixamorig1:RightHand", "mixamorig2:RightHand",
+		"RightHand", "hand.R", "Hand_R", "R_Hand"
+	]
+	for p in preferred:
+		if skel.find_bone(p) != -1:
+			return p
+	for i in range(skel.get_bone_count()):
+		var bname := skel.get_bone_name(i)
+		var low := bname.to_lower()
+		if ("right" in low or low.ends_with("_r") or low.ends_with(".r")) and "hand" in low:
+			return bname
+	return ""
+
 func _load_external_animations() -> void:
 	if not anim_player or not anim_library:
 		return
-	var skeleton := _find_skeleton(char_model) if char_model else null
 	var skel_path := NodePath("")
 	if skeleton and char_model:
 		skel_path = char_model.get_path_to(skeleton)
@@ -215,6 +312,10 @@ func _set_weapon(w: int) -> void:
 func _update_weapon_visual() -> void:
 	if gun_mesh:
 		gun_mesh.visible = false
+	if pistol_node:
+		pistol_node.visible = (current_weapon == 1)
+	if shotgun_node:
+		shotgun_node.visible = (current_weapon == 2)
 
 func _physics_process(delta: float) -> void:
 	fire_cooldown = max(0.0, fire_cooldown - delta)
@@ -232,7 +333,7 @@ func _physics_process(delta: float) -> void:
 	spring_arm.position.y = lerp(spring_arm.position.y, target_cam_y, 14.0 * delta)
 	if char_model is Node3D:
 		var m := char_model as Node3D
-		var target_y := crouch_model_y_offset if is_crouching else model_y_offset
+		var target_y := _crouch_y_offset() if is_crouching else _stand_y_offset()
 		m.position.y = lerp(m.position.y, target_y, 14.0 * delta)
 
 	if is_on_floor():
@@ -305,13 +406,12 @@ func _update_animation_state(input_dir: Vector2) -> void:
 					_play_first_available(["crouch_walk", "pistol_walk"], clamp(horiz_speed / crouch_speed, 0.7, 1.3))
 			else:
 				_play_first_available(["crouch_idle", "pistol_idle", "idle"], 1.0)
-			return
 		else:
 			if moving:
 				_play_first_available(["pistol_walk", "jog", "run"], clamp(horiz_speed / crouch_speed, 0.65, 1.1))
 			else:
 				_play_first_available(["pistol_idle", "idle"], 1.0)
-			return
+		return
 
 	if moving:
 		if current_weapon == 1:
