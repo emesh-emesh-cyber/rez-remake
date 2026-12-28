@@ -9,7 +9,8 @@ extends CharacterBody3D
 @export var decel_ground: float = 18.0
 @export var accel_air: float = 4.5
 @export var model_y_offset: float = -0.92
-@export var anim_blend_time: float = 0.14
+@export var anim_blend_time: float = 0.16
+@export var strip_hips_position_tracks: bool = true
 
 @onready var spring_arm: SpringArm3D = $SpringArm3D
 @onready var cam: Camera3D = $SpringArm3D/Camera3D
@@ -48,6 +49,7 @@ const ANIM_FILES := {
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	floor_snap_length = 0.35
+	visuals.scale = Vector3.ONE
 	_load_character_model()
 	_load_external_animations()
 	_update_weapon_visual()
@@ -66,6 +68,7 @@ func _load_character_model() -> void:
 	inst.name = "CharModel"
 	inst.position = Vector3(0, model_y_offset, 0)
 	inst.rotation_degrees = Vector3(0, 180, 0)
+	inst.scale = Vector3.ONE
 	visuals.add_child(inst)
 	char_model = inst
 	if visuals.has_node("Body"): visuals.get_node("Body").visible = false
@@ -106,7 +109,7 @@ func _load_external_animations() -> void:
 				if src_anim:
 					var dup := src_anim.duplicate() as Animation
 					if skel_path != NodePath(""):
-						_remap_animation_tracks(dup, skel_path)
+						_remap_and_clean_tracks(dup, skel_path)
 					if key in ["idle", "run", "jog", "run_back", "crouch_idle", "crouch_walk"]:
 						dup.loop_mode = Animation.LOOP_LINEAR
 					else:
@@ -118,13 +121,22 @@ func _load_external_animations() -> void:
 	if anim_player:
 		anim_player.default_blend_time = anim_blend_time
 
-func _remap_animation_tracks(anim: Animation, skel_path: NodePath) -> void:
+func _remap_and_clean_tracks(anim: Animation, skel_path: NodePath) -> void:
 	var target_str := String(skel_path)
+	var to_remove: Array[int] = []
 	for i in range(anim.get_track_count()):
 		var p := anim.track_get_path(i)
 		var sub := p.get_concatenated_subnames()
+		var t_type := anim.track_get_type(i)
+		if strip_hips_position_tracks and t_type == Animation.TYPE_POSITION_3D:
+			var sub_low := sub.to_lower()
+			if "hips" in sub_low or sub_low == "":
+				to_remove.append(i)
+				continue
 		if sub != "":
 			anim.track_set_path(i, NodePath(target_str + ":" + sub))
+	for i in range(to_remove.size() - 1, -1, -1):
+		anim.remove_track(to_remove[i])
 
 func _find_skeleton(node: Node) -> Skeleton3D:
 	if node is Skeleton3D:
@@ -151,7 +163,7 @@ func _play_anim(key: String, speed_scale: float = 1.0) -> void:
 	if current_anim_key != key or anim_player.current_animation != full_name:
 		current_anim_key = key
 		anim_player.play(full_name, anim_blend_time)
-	anim_player.speed_scale = clamp(speed_scale, 0.4, 2.0)
+	anim_player.speed_scale = clamp(speed_scale, 0.5, 1.8)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -198,9 +210,8 @@ func _physics_process(delta: float) -> void:
 
 	is_crouching = Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_C) or is_in_cover
 
-	var target_visual_y := 0.58 if is_crouching else 1.0
-	var target_cam_y := 1.15 if is_crouching else 1.75
-	visuals.scale.y = lerp(visuals.scale.y, target_visual_y, 14.0 * delta)
+	# Kameru jen posouváme, model NENATAHUJEME (žádné visuals.scale.y)
+	var target_cam_y := 1.18 if is_crouching else 1.75
 	spring_arm.position.y = lerp(spring_arm.position.y, target_cam_y, 14.0 * delta)
 
 	if is_on_floor():
@@ -249,7 +260,7 @@ func _update_animation_state(input_dir: Vector2) -> void:
 	if shoot_anim_timer > 0.0:
 		var shoot_key := "shoot_pistol" if current_weapon == 1 else "shoot_rifle"
 		if loaded_anims.has(shoot_key):
-			_play_anim(shoot_key, 1.15)
+			_play_anim(shoot_key, 1.1)
 			return
 	if grounded_grace_timer <= 0.0 and not is_on_floor():
 		_play_anim("jump", 1.0)
@@ -257,16 +268,16 @@ func _update_animation_state(input_dir: Vector2) -> void:
 	var moving := horiz_speed > 0.35
 	if is_crouching or is_in_cover:
 		if moving:
-			_play_anim("crouch_walk", clamp(horiz_speed / crouch_speed, 0.65, 1.35))
+			_play_anim("crouch_walk", clamp(horiz_speed / crouch_speed, 0.7, 1.3))
 		else:
 			_play_anim("crouch_idle", 1.0)
 		return
 	if moving:
 		if input_dir.y > 0.1:
-			_play_anim("run_back", clamp(horiz_speed / speed, 0.7, 1.4))
+			_play_anim("run_back", clamp(horiz_speed / speed, 0.75, 1.35))
 		else:
 			var run_key := "run" if loaded_anims.has("run") else "jog"
-			_play_anim(run_key, clamp(horiz_speed / speed, 0.75, 1.45))
+			_play_anim(run_key, clamp(horiz_speed / speed, 0.8, 1.35))
 	else:
 		_play_anim("idle", 1.0)
 
