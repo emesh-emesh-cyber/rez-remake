@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <rect width="128" height="128" rx="22" fill="#15151c"/>
+  <!-- bodliny -->
+  <path d="M20 96 L8 80 L22 78 L10 60 L27 62 L20 42 L38 50 L36 30 L52 44 L94 62 L96 100 Z" fill="#6b4a35"/>
+  <!-- ciro -->
+  <path d="M38 52 L30 14 L49 36 L51 6 L63 34 L75 8 L76 37 L96 20 L87 48 L106 42 L88 62 Z" fill="#ff1a9d" stroke="#000" stroke-width="2"/>
+  <!-- hlava a cumak -->
+  <path d="M48 64 Q66 44 88 60 L116 82 Q118 90 108 92 Q94 108 70 108 Q48 104 48 64 Z" fill="#e0b48a"/>
+  <circle cx="114" cy="84" r="7" fill="#111"/>
+  <!-- oko, oboci, usmev -->
+  <circle cx="82" cy="73" r="5" fill="#111"/>
+  <circle cx="84" cy="71" r="1.5" fill="#fff"/>
+  <path d="M72 61 L92 68" stroke="#111" stroke-width="4" stroke-linecap="round"/>
+  <path d="M78 94 Q90 97 100 90" stroke="#111" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <!-- ucho se spinacim spendlikem -->
+  <circle cx="60" cy="68" r="8" fill="#c98f6b"/>
+  <path d="M55 70 Q52 86 62 84 L66 72" stroke="#cfd3da" stroke-width="2.5" fill="none"/>
+  <!-- obojek s cvoky -->
+  <path d="M46 98 Q66 118 90 104 L94 114 Q68 130 42 108 Z" fill="#222" stroke="#000"/>
+  <g fill="#cfd3da"><circle cx="50" cy="108" r="3"/><circle cx="62" cy="115" r="3"/><circle cx="75" cy="116" r="3"/><circle cx="86" cy="111" r="3"/></g>
+</svg>

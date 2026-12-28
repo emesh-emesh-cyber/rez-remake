@@ -26,7 +26,7 @@ extends CharacterBody3D
 @export var pistol_scale: Vector3 = Vector3(2.441406, 2.441406, 2.441406)
 @export var shotgun_scale: Vector3 = Vector3(1.074219, 1.074219, 1.074219)
 @export var pistol_rotation_deg: Vector3 = Vector3(0, 90, 0)
-@export var pistol_yaw_offset_deg: float = 0.0
+@export var pistol_yaw_offset_deg: float = 90.0
 @export var shotgun_rotation_deg: Vector3 = Vector3(0, 90, 0)
 @export var shotgun_barrel_pitch_deg: float = -90.0
 @export var shotgun_roll_180: bool = true
@@ -397,6 +397,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_set_weapon(2)
 		elif event.keycode == KEY_F5:
 			_toggle_spectator_mode()
+		elif event.keycode == KEY_J:
+			_turn_pistol(Vector3.RIGHT)
+		elif event.keycode == KEY_K:
+			_turn_pistol(Vector3.UP)
+		elif event.keycode == KEY_M:
+			_turn_pistol(Vector3.BACK)
 		elif event.keycode == KEY_F6:
 			pistol_scale *= 0.8
 			shotgun_scale *= 0.8
@@ -416,6 +422,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			_shoot()
 
+@export var pistol_fix_deg: Vector3 = Vector3.ZERO
+
+func _turn_pistol(axis: Vector3) -> void:
+	var q := Basis(axis, PI / 2.0) * Basis.from_euler(pistol_fix_deg * PI / 180.0)
+	pistol_fix_deg = (q.get_euler() * 180.0 / PI).round()
+	_apply_weapon_transforms()
+	print("PISTOLE_OTOCENI=", pistol_fix_deg)
+
 func _apply_weapon_transforms() -> void:
 	if pistol_node:
 		pistol_node.scale = pistol_scale
@@ -426,6 +440,7 @@ func _apply_weapon_transforms() -> void:
 			pistol_node.rotate_object_local(Vector3.UP, deg_to_rad(pistol_yaw_offset_deg))
 		if pistol_flip_180:
 			pistol_node.rotate_object_local(Vector3.UP, PI)
+		_fit_pistol()
 	if shotgun_node:
 		shotgun_node.scale = shotgun_scale
 		shotgun_node.position = shotgun_offset
@@ -433,6 +448,23 @@ func _apply_weapon_transforms() -> void:
 		shotgun_node.rotate_object_local(Vector3.RIGHT, deg_to_rad(shotgun_barrel_pitch_deg))
 		if shotgun_roll_180:
 			shotgun_node.rotate_object_local(Vector3.FORWARD, PI)
+
+func _fit_pistol() -> void:
+	# velikost a stred pistole podle skutecnych rozmeru modelu
+	pistol_node.basis = Basis.from_euler(pistol_fix_deg * PI / 180.0) * pistol_node.basis
+	var box := AABB()
+	var first := true
+	var inv := pistol_node.global_transform.affine_inverse()
+	for m in pistol_node.find_children("*", "MeshInstance3D", true, false):
+		var part: AABB = (inv * m.global_transform) * m.get_aabb()
+		box = part if first else box.merge(part)
+		first = false
+	if first:
+		return
+	var longest := box.get_longest_axis_size() * pistol_node.global_transform.basis.get_scale().x
+	var wanted := 0.22 * pistol_scale.x / 2.441406 # delka v metrech, F6/F7 ji meni
+	pistol_node.scale *= wanted / longest
+	pistol_node.position -= pistol_node.transform.basis * box.get_center()
 
 func _apply_weapon_runtime_scale() -> void:
 	_apply_weapon_transforms()
