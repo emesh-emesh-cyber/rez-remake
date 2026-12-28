@@ -63,6 +63,7 @@ var loaded_anims: Dictionary = {}
 var current_anim_key: String = ""
 var spectator_cam: Camera3D = null
 var health: int = 100
+var ammo_ui: CanvasLayer
 var pistol_audio: AudioStreamPlayer
 var shotgun_audio: AudioStreamPlayer
 const FX := preload("res://scripts/fx.gd")
@@ -98,6 +99,8 @@ const ANIM_FILES := {
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	add_to_group("player")
+	ammo_ui = preload("res://scripts/ammo.gd").new()
+	add_child(ammo_ui)
 	pistol_audio = AudioStreamPlayer.new()
 	pistol_audio.stream = FX.shot_sound(0.25, 22.0, 150.0)
 	pistol_audio.max_polyphony = 4
@@ -154,6 +157,13 @@ func _load_character_model() -> void:
 		_add_back_hedgehog()
 		_shave_head()
 		_add_punk_mohawk()
+	else:
+		preload("res://scripts/punk_girl.gd").apply(char_model)
+		_add_back_hedgehog()
+		_add_punk_mohawk()
+		var crest := skeleton.find_child("PunkMohawk", true, false) as Node3D
+		if crest:
+			crest.scale = Vector3.ONE * 1.2 # posadit na helmu
 
 	anim_player = _find_animation_player(inst)
 	if not anim_player:
@@ -275,7 +285,10 @@ func _add_back_hedgehog() -> void:
 			m.visible = false
 		elif m.name.ends_with("Suit"):
 			m.layers |= 2 # nastrik se promita jen na bundu
-	var bone := skeleton.find_bone("mixamorig_Spine2") if skeleton else -1
+	var bone := -1
+	for i in range(skeleton.get_bone_count() if skeleton else 0):
+		if skeleton.get_bone_name(i).ends_with("_Spine2"):
+			bone = i
 	if bone < 0:
 		return
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128">'
@@ -289,13 +302,13 @@ func _add_back_hedgehog() -> void:
 	img.generate_mipmaps()
 
 	var attach := BoneAttachment3D.new()
-	attach.bone_name = "mixamorig_Spine2"
+	attach.bone_name = skeleton.get_bone_name(bone)
 	skeleton.add_child(attach)
 	var decal := Decal.new()
 	decal.texture_albedo = ImageTexture.create_from_image(img)
-	decal.size = Vector3(0.3, 0.22, 0.3)
+	decal.size = Vector3(0.3, 0.22, 0.3) * (Vector3(0.8, 1.0, 0.8) if _is_female() else Vector3.ONE)
 	decal.cull_mask = 2
-	var want := Transform3D(Basis(Vector3.LEFT, Vector3.FORWARD, Vector3.DOWN), Vector3(0.0, 1.32, -0.17))
+	var want := Transform3D(Basis(Vector3.LEFT, Vector3.FORWARD, Vector3.DOWN), skeleton.get_bone_global_rest(bone).origin + Vector3(0.0, -0.06 if _is_female() else -0.02, -0.09 if _is_female() else -0.155))
 	decal.transform = skeleton.get_bone_global_rest(bone).affine_inverse() * want
 	attach.add_child(decal)
 
@@ -855,8 +868,9 @@ func _try_enter_cover() -> void:
 func _shoot() -> void:
 	if fire_cooldown > 0.0:
 		return
-	var pellets := 1 if current_weapon == 1 else 6
-	var damage := 25 if current_weapon == 1 else 12
+	if not ammo_ui.try_fire(current_weapon):
+		return
+	var pellets := 1 if current_weapon == 1 else 8
 	fire_cooldown = 0.22 if current_weapon == 1 else 0.75
 	shoot_anim_timer = 0.25
 	(pistol_audio if current_weapon == 1 else shotgun_audio).play()
@@ -876,6 +890,7 @@ func _shoot() -> void:
 		)
 		query.exclude = [self]
 		var res := space.intersect_ray(query)
+		var damage: int = ammo_ui.damage(current_weapon, global_position.distance_to(res.position)) if res else 0
 		if res and res.collider and res.collider.has_method("take_shot"):
 			res.collider.take_shot(damage, cam.global_position, cam.global_position + shot_dir * 80.0)
 		elif res and res.collider and res.collider.has_method("take_hit"):

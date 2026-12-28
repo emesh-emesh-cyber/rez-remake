@@ -5,6 +5,10 @@ extends Node3D
 
 
 func _ready() -> void:
+	if ResourceLoader.exists("res://assets/models/dog/scene.gltf"):
+		var dog: CharacterBody3D = preload("res://scripts/dog.gd").new()
+		dog.position = Vector3(2, 0.1, 3)
+		add_child(dog)
 	_update_hud()
 
 
