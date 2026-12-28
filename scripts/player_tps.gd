@@ -18,28 +18,132 @@ var cover_normal: Vector3 = Vector3.ZERO
 var cover_point: Vector3 = Vector3.ZERO
 var current_weapon: int = 1
 var fire_cooldown: float = 0.0
+var shoot_anim_timer: float = 0.0
+
+var char_model: Node = null
+var anim_player: AnimationPlayer = null
+var anim_library: AnimationLibrary = null
+var loaded_anims: Dictionary = {}
+
+const ANIM_FILES := {
+	"idle": "res://assets/anims/idle.fbx",
+	"run": "res://assets/anims/rifle-run.fbx",
+	"jog": "res://assets/anims/jog-forward.fbx",
+	"run_back": "res://assets/anims/backwards-rifle-run.fbx",
+	"jump": "res://assets/anims/rifle-jump.fbx",
+	"crouch_idle": "res://assets/anims/rifle-crouch-idle.fbx",
+	"crouch_walk": "res://assets/anims/rifle-crouch-walk.fbx",
+	"shoot_pistol": "res://assets/anims/pistol-shooting.fbx",
+	"shoot_rifle": "res://assets/anims/rifle-firing.fbx",
+	"death": "res://assets/anims/rifle-run-to-dying.fbx",
+}
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_load_character_model()
+	_load_external_animations()
 	_update_weapon_visual()
 
 func _load_character_model() -> void:
 	var model_path := "res://assets/models/hrac-kluk.fbx"
 	if GameState.selected_character == "holka":
 		model_path = "res://assets/models/hrac-holka.fbx"
-	if ResourceLoader.exists(model_path):
-		var scene := load(model_path) as PackedScene
-		if scene:
-			var inst := scene.instantiate()
-			inst.name = "CharModel"
-			inst.position = Vector3(0, -0.9, 0)
-			inst.rotation_degrees = Vector3(0, 180, 0)
-			visuals.add_child(inst)
-			if visuals.has_node("Body"): visuals.get_node("Body").visible = false
-			if visuals.has_node("Mohawk"): visuals.get_node("Mohawk").visible = false
-	else:
-		print("CHYBA: Model nenalezen na ceste: ", model_path)
+	if not ResourceLoader.exists(model_path):
+		print("CHYBA: Model nenalezen: ", model_path)
+		return
+	var scene := load(model_path) as PackedScene
+	if not scene:
+		return
+	var inst := scene.instantiate()
+	inst.name = "CharModel"
+	inst.position = Vector3(0, -0.9, 0)
+	inst.rotation_degrees = Vector3(0, 180, 0)
+	visuals.add_child(inst)
+	char_model = inst
+	if visuals.has_node("Body"): visuals.get_node("Body").visible = false
+	if visuals.has_node("Mohawk"): visuals.get_node("Mohawk").visible = false
+
+	anim_player = _find_animation_player(inst)
+	if not anim_player:
+		anim_player = AnimationPlayer.new()
+		anim_player.name = "RuntimeAnimPlayer"
+		inst.add_child(anim_player)
+
+	anim_library = AnimationLibrary.new()
+	var lib_name := "mixamo"
+	if not anim_player.has_animation_library(lib_name):
+		anim_player.add_animation_library(lib_name, anim_library)
+
+func _load_external_animations() -> void:
+	if not anim_player or not anim_library:
+		return
+	var skeleton := _find_skeleton(char_model) if char_model else null
+	var skel_path := NodePath("")
+	if skeleton and char_model:
+		skel_path = char_model.get_path_to(skeleton)
+
+	for key in ANIM_FILES.keys():
+		var path: String = ANIM_FILES[key]
+		if not ResourceLoader.exists(path):
+			continue
+		var packed := load(path) as PackedScene
+		if not packed:
+			continue
+		var temp := packed.instantiate()
+		var src_player := _find_animation_player(temp)
+		if src_player:
+			var list := src_player.get_animation_list()
+			if list.size() > 0:
+				var src_anim := src_player.get_animation(list[0])
+				if src_anim:
+					var dup := src_anim.duplicate() as Animation
+					if skel_path != NodePath(""):
+						_remap_animation_tracks(dup, skel_path)
+					if key in ["idle", "run", "jog", "run_back", "crouch_idle", "crouch_walk"]:
+						dup.loop_mode = Animation.LOOP_LINEAR
+					anim_library.add_animation(key, dup)
+					loaded_anims[key] = "mixamo/" + key
+		temp.queue_free()
+	print("Nactene animace: ", loaded_anims.keys())
+	# DIAG_PRINT
+	if anim_player:
+		print("DIAG: anim_player=", anim_player.get_path(), " libs=", anim_player.get_animation_library_list())
+	if char_model:
+		var sk := _find_skeleton(char_model)
+		print("DIAG: skeleton=", sk.name if sk else "NONE", " bones=", sk.get_bone_count() if sk else 0)
+
+func _remap_animation_tracks(anim: Animation, skel_path: NodePath) -> void:
+	var target_str := String(skel_path)
+	for i in range(anim.get_track_count()):
+		var p := anim.track_get_path(i)
+		var sub := p.get_concatenated_subnames()
+		if sub != "":
+			anim.track_set_path(i, NodePath(target_str + ":" + sub))
+
+func _find_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node
+	for child in node.get_children():
+		var found := _find_skeleton(child)
+		if found:
+			return found
+	return null
+
+func _find_animation_player(node: Node) -> AnimationPlayer:
+	if node is AnimationPlayer:
+		return node
+	for child in node.get_children():
+		var found := _find_animation_player(child)
+		if found:
+			return found
+	return null
+
+func _play_anim(key: String) -> void:
+	if not anim_player or not loaded_anims.has(key):
+		return
+	var full_name: String = loaded_anims[key]
+	if anim_player.current_animation != full_name:
+		anim_player.play(full_name)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -76,6 +180,7 @@ func _update_weapon_visual() -> void:
 
 func _physics_process(delta: float) -> void:
 	fire_cooldown = max(0.0, fire_cooldown - delta)
+	shoot_anim_timer = max(0.0, shoot_anim_timer - delta)
 
 	var wants_cover := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	if wants_cover and not is_in_cover:
@@ -119,6 +224,28 @@ func _physics_process(delta: float) -> void:
 		velocity.z = dir.z * cur_speed
 
 	move_and_slide()
+	_update_animation_state(input_dir)
+
+func _update_animation_state(input_dir: Vector2) -> void:
+	if shoot_anim_timer > 0.0:
+		var shoot_key := "shoot_pistol" if current_weapon == 1 else "shoot_rifle"
+		if loaded_anims.has(shoot_key):
+			_play_anim(shoot_key)
+			return
+	if not is_on_floor():
+		_play_anim("jump")
+		return
+	var moving := input_dir.length() > 0.1
+	if is_crouching or is_in_cover:
+		_play_anim("crouch_walk" if moving else "crouch_idle")
+		return
+	if moving:
+		if input_dir.y > 0.1:
+			_play_anim("run_back")
+		else:
+			_play_anim("run" if loaded_anims.has("run") else "jog")
+	else:
+		_play_anim("idle")
 
 func _try_enter_cover() -> void:
 	var space := get_world_3d().direct_space_state
@@ -147,6 +274,7 @@ func _shoot() -> void:
 	var pellets := 1 if current_weapon == 1 else 6
 	var damage := 25 if current_weapon == 1 else 12
 	fire_cooldown = 0.22 if current_weapon == 1 else 0.75
+	shoot_anim_timer = 0.25
 
 	var base_dir := -ray.global_transform.basis.z
 	for i in range(pellets):
