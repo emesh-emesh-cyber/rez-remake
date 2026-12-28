@@ -16,12 +16,30 @@ var is_crouching: bool = false
 var is_in_cover: bool = false
 var cover_normal: Vector3 = Vector3.ZERO
 var cover_point: Vector3 = Vector3.ZERO
-var current_weapon: int = 1 # 1 = Pistole, 2 = Brokovnice
+var current_weapon: int = 1
 var fire_cooldown: float = 0.0
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_load_character_model()
 	_update_weapon_visual()
+
+func _load_character_model() -> void:
+	var model_path := "res://assets/models/hrac-kluk.fbx"
+	if GameState.selected_character == "holka":
+		model_path = "res://assets/models/hrac-holka.fbx"
+	if ResourceLoader.exists(model_path):
+		var scene := load(model_path) as PackedScene
+		if scene:
+			var inst := scene.instantiate()
+			inst.name = "CharModel"
+			inst.position = Vector3(0, -0.9, 0)
+			inst.rotation_degrees = Vector3(0, 180, 0)
+			visuals.add_child(inst)
+			if visuals.has_node("Body"): visuals.get_node("Body").visible = false
+			if visuals.has_node("Mohawk"): visuals.get_node("Mohawk").visible = false
+	else:
+		print("CHYBA: Model nenalezen na ceste: ", model_path)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -59,14 +77,12 @@ func _update_weapon_visual() -> void:
 func _physics_process(delta: float) -> void:
 	fire_cooldown = max(0.0, fire_cooldown - delta)
 
-	# Kryti pravym tlacitkem mysi
 	var wants_cover := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	if wants_cover and not is_in_cover:
 		_try_enter_cover()
 	elif not wants_cover and is_in_cover:
 		is_in_cover = false
 
-	# Drep (Ctrl nebo C)
 	is_crouching = Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_C) or is_in_cover
 
 	var target_visual_y := 0.58 if is_crouching else 1.0
@@ -88,7 +104,6 @@ func _physics_process(delta: float) -> void:
 	var dir := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
 
 	if is_in_cover:
-		# Pohyb podel prekazky (do stran)
 		var tangent := Vector3(-cover_normal.z, 0, cover_normal.x).normalized()
 		var move_side := dir.dot(tangent)
 		velocity.x = tangent.x * move_side * crouch_speed
