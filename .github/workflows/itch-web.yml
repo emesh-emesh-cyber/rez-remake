@@ -44,6 +44,9 @@ jobs:
 
       - name: Install butler
         run: |
+          if ! command -v curl >/dev/null 2>&1 || ! command -v unzip >/dev/null 2>&1; then
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl unzip ca-certificates
+          fi
           curl -fL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
           unzip -q butler.zip -d butler-bin
           chmod +x butler-bin/butler
