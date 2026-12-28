@@ -1,0 +1,11 @@
+Model Information:
+* title:	Shotgun with animation
+* source:	https://sketchfab.com/3d-models/shotgun-with-animation-e81681287fe3404b847601d62d56714d
+* author:	Gabtors2025b (https://sketchfab.com/Gabtors2025b)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Shotgun with animation" (https://sketchfab.com/3d-models/shotgun-with-animation-e81681287fe3404b847601d62d56714d) by Gabtors2025b (https://sketchfab.com/Gabtors2025b) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
