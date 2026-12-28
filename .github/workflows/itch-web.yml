@@ -1,38 +1,38 @@
 name: Build & Deploy Godot Web to itch.io
 
 on:
-push:
-branches: [ main ]
-workflow_dispatch:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
 
 env:
-GODOT_VERSION: "4.5.1"
-EXPORT_PRESET: "Web"
+  GODOT_VERSION: "4.5.1"
+  EXPORT_PRESET: "Web"
 
 jobs:
-export-and-deploy:
-runs-on: ubuntu-latest
-container:
-  image: barichello/godot-ci:${{ env.GODOT_VERSION }}
-steps:
-  - name: Checkout
-    uses: actions/checkout@v4
+  export-and-deploy:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:${{ env.GODOT_VERSION }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-  - name: Create export dir
-    run: mkdir -p build/web
+      - name: Create export dir
+        run: mkdir -p build/web
 
-  - name: Export Web build
-    run: godot --headless --verbose --export-release "$EXPORT_PRESET" build/web/index.html
+      - name: Export Web build
+        run: godot --headless --verbose --export-release "$EXPORT_PRESET" build/web/index.html
 
-  - name: Install butler
-    run: |
-      curl -L -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
-      unzip -q butler.zip -d butler-bin
-      chmod +x butler-bin/butler
-      ./butler-bin/butler -V
+      - name: Install butler
+        run: |
+          curl -L -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler-bin
+          chmod +x butler-bin/butler
+          ./butler-bin/butler -V
 
-  - name: Push to itch.io
-    env:
-      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-    run: |
-      ./butler-bin/butler push build/web "${{ secrets.ITCHIO_USERNAME }}/${{ secrets.ITCHIO_GAME }}:web"
+      - name: Push to itch.io
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          ./butler-bin/butler push build/web "${{ secrets.ITCHIO_USERNAME }}/${{ secrets.ITCHIO_GAME }}:web"
