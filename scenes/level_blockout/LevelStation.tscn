@@ -1,6 +1,7 @@
-[gd_scene load_steps=64 format=3]
+[gd_scene load_steps=76 format=3]
 
 [ext_resource type="Script" path="res://scripts/dog_wanderer.gd" id="1_68daq"]
+[ext_resource type="Script" path="res://scripts/enemy_peeker.gd" id="1_eaqr5"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_eaqr5"]
 albedo_color = Color(0.72, 0.7, 0.66, 1)
@@ -187,6 +188,40 @@ size = Vector3(4, 12, 4)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_t6exo"]
 size = Vector3(4, 12, 4)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_xlxm7"]
+albedo_color = Color(0.62, 0.14, 0.18, 1)
+roughness = 0.7
+
+[sub_resource type="BoxMesh" id="BoxMesh_kaka8"]
+size = Vector3(0.9, 1.7, 0.9)
+
+[sub_resource type="BoxMesh" id="BoxMesh_g1j02"]
+size = Vector3(0.9, 1.7, 0.9)
+
+[sub_resource type="BoxMesh" id="BoxMesh_wctyj"]
+size = Vector3(0.9, 1.7, 0.9)
+
+[sub_resource type="BoxMesh" id="BoxMesh_vkblt"]
+size = Vector3(0.9, 1.7, 0.9)
+
+[sub_resource type="BoxMesh" id="BoxMesh_d6ffj"]
+size = Vector3(0.9, 1.7, 0.9)
+
+[sub_resource type="BoxMesh" id="BoxMesh_k7o3b"]
+size = Vector3(0.9, 1.7, 0.9)
+
+[sub_resource type="BoxMesh" id="BoxMesh_dlcdu"]
+size = Vector3(0.9, 1.7, 0.9)
+
+[sub_resource type="BoxMesh" id="BoxMesh_8dg1l"]
+size = Vector3(0.9, 1.7, 0.9)
+
+[sub_resource type="BoxMesh" id="BoxMesh_s82d1"]
+size = Vector3(0.9, 1.7, 0.9)
+
+[sub_resource type="BoxMesh" id="BoxMesh_jeid6"]
+size = Vector3(0.9, 1.7, 0.9)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7hjy7"]
 albedo_color = Color(0.95, 0.62, 0.25, 1)
@@ -475,41 +510,121 @@ shape = SubResource("BoxShape3D_t6exo")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 6.2, -5)
 metadata/peek_height = 1.8
 
+[node name="PeekerBody" type="Node3D" parent="EnemySpawns/Peek_0"]
+script = ExtResource("1_eaqr5")
+
+[node name="@MeshInstance3D@2" type="MeshInstance3D" parent="EnemySpawns/Peek_0/PeekerBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+material_override = SubResource("StandardMaterial3D_xlxm7")
+mesh = SubResource("BoxMesh_kaka8")
+
 [node name="Peek_1" type="Marker3D" parent="EnemySpawns"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 6.2, 6)
 metadata/peek_height = 1.8
+
+[node name="PeekerBody" type="Node3D" parent="EnemySpawns/Peek_1"]
+script = ExtResource("1_eaqr5")
+
+[node name="@MeshInstance3D@3" type="MeshInstance3D" parent="EnemySpawns/Peek_1/PeekerBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+material_override = SubResource("StandardMaterial3D_xlxm7")
+mesh = SubResource("BoxMesh_g1j02")
 
 [node name="Peek_2" type="Marker3D" parent="EnemySpawns"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0.2, 66)
 metadata/peek_height = 1.8
 
+[node name="PeekerBody" type="Node3D" parent="EnemySpawns/Peek_2"]
+script = ExtResource("1_eaqr5")
+
+[node name="@MeshInstance3D@4" type="MeshInstance3D" parent="EnemySpawns/Peek_2/PeekerBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+material_override = SubResource("StandardMaterial3D_xlxm7")
+mesh = SubResource("BoxMesh_wctyj")
+
 [node name="Peek_3" type="Marker3D" parent="EnemySpawns"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.2, 85)
 metadata/peek_height = 1.8
+
+[node name="PeekerBody" type="Node3D" parent="EnemySpawns/Peek_3"]
+script = ExtResource("1_eaqr5")
+
+[node name="@MeshInstance3D@5" type="MeshInstance3D" parent="EnemySpawns/Peek_3/PeekerBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+material_override = SubResource("StandardMaterial3D_xlxm7")
+mesh = SubResource("BoxMesh_vkblt")
 
 [node name="Peek_4" type="Marker3D" parent="EnemySpawns"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 0.2, 112)
 metadata/peek_height = 1.8
 
+[node name="PeekerBody" type="Node3D" parent="EnemySpawns/Peek_4"]
+script = ExtResource("1_eaqr5")
+
+[node name="@MeshInstance3D@6" type="MeshInstance3D" parent="EnemySpawns/Peek_4/PeekerBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+material_override = SubResource("StandardMaterial3D_xlxm7")
+mesh = SubResource("BoxMesh_d6ffj")
+
 [node name="Peek_5" type="Marker3D" parent="EnemySpawns"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 8.2, 96)
 metadata/peek_height = 1.8
+
+[node name="PeekerBody" type="Node3D" parent="EnemySpawns/Peek_5"]
+script = ExtResource("1_eaqr5")
+
+[node name="@MeshInstance3D@7" type="MeshInstance3D" parent="EnemySpawns/Peek_5/PeekerBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+material_override = SubResource("StandardMaterial3D_xlxm7")
+mesh = SubResource("BoxMesh_k7o3b")
 
 [node name="Peek_6" type="Marker3D" parent="EnemySpawns"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, -3.8, 176)
 metadata/peek_height = 1.8
 
+[node name="PeekerBody" type="Node3D" parent="EnemySpawns/Peek_6"]
+script = ExtResource("1_eaqr5")
+
+[node name="@MeshInstance3D@8" type="MeshInstance3D" parent="EnemySpawns/Peek_6/PeekerBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+material_override = SubResource("StandardMaterial3D_xlxm7")
+mesh = SubResource("BoxMesh_dlcdu")
+
 [node name="Peek_7" type="Marker3D" parent="EnemySpawns"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, -3.8, 190)
 metadata/peek_height = 1.8
+
+[node name="PeekerBody" type="Node3D" parent="EnemySpawns/Peek_7"]
+script = ExtResource("1_eaqr5")
+
+[node name="@MeshInstance3D@9" type="MeshInstance3D" parent="EnemySpawns/Peek_7/PeekerBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+material_override = SubResource("StandardMaterial3D_xlxm7")
+mesh = SubResource("BoxMesh_8dg1l")
 
 [node name="Peek_8" type="Marker3D" parent="EnemySpawns"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 5.2, 238)
 metadata/peek_height = 1.8
 
+[node name="PeekerBody" type="Node3D" parent="EnemySpawns/Peek_8"]
+script = ExtResource("1_eaqr5")
+
+[node name="@MeshInstance3D@10" type="MeshInstance3D" parent="EnemySpawns/Peek_8/PeekerBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+material_override = SubResource("StandardMaterial3D_xlxm7")
+mesh = SubResource("BoxMesh_s82d1")
+
 [node name="Peek_9" type="Marker3D" parent="EnemySpawns"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 5.2, 252)
 metadata/peek_height = 1.8
+
+[node name="PeekerBody" type="Node3D" parent="EnemySpawns/Peek_9"]
+script = ExtResource("1_eaqr5")
+
+[node name="@MeshInstance3D@11" type="MeshInstance3D" parent="EnemySpawns/Peek_9/PeekerBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+material_override = SubResource("StandardMaterial3D_xlxm7")
+mesh = SubResource("BoxMesh_jeid6")
 
 [node name="DogWanderPoints" type="Node3D" parent="."]
 
