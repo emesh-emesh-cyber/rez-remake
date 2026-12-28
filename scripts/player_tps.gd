@@ -3,8 +3,13 @@ extends CharacterBody3D
 @export var speed: float = 6.5
 @export var crouch_speed: float = 3.0
 @export var jump_velocity: float = 6.2
-@export var gravity: float = 16.0
+@export var gravity: float = 18.0
 @export var mouse_sensitivity: float = 0.003
+@export var accel_ground: float = 14.0
+@export var decel_ground: float = 18.0
+@export var accel_air: float = 4.5
+@export var model_y_offset: float = -0.92
+@export var anim_blend_time: float = 0.14
 
 @onready var spring_arm: SpringArm3D = $SpringArm3D
 @onready var cam: Camera3D = $SpringArm3D/Camera3D
@@ -19,11 +24,13 @@ var cover_point: Vector3 = Vector3.ZERO
 var current_weapon: int = 1
 var fire_cooldown: float = 0.0
 var shoot_anim_timer: float = 0.0
+var grounded_grace_timer: float = 0.0
 
 var char_model: Node = null
 var anim_player: AnimationPlayer = null
 var anim_library: AnimationLibrary = null
 var loaded_anims: Dictionary = {}
+var current_anim_key: String = ""
 
 const ANIM_FILES := {
 	"idle": "res://assets/anims/idle.fbx",
@@ -40,6 +47,7 @@ const ANIM_FILES := {
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	floor_snap_length = 0.35
 	_load_character_model()
 	_load_external_animations()
 	_update_weapon_visual()
@@ -56,7 +64,7 @@ func _load_character_model() -> void:
 		return
 	var inst := scene.instantiate()
 	inst.name = "CharModel"
-	inst.position = Vector3(0, -0.9, 0)
+	inst.position = Vector3(0, model_y_offset, 0)
 	inst.rotation_degrees = Vector3(0, 180, 0)
 	visuals.add_child(inst)
 	char_model = inst
@@ -101,16 +109,14 @@ func _load_external_animations() -> void:
 						_remap_animation_tracks(dup, skel_path)
 					if key in ["idle", "run", "jog", "run_back", "crouch_idle", "crouch_walk"]:
 						dup.loop_mode = Animation.LOOP_LINEAR
+					else:
+						dup.loop_mode = Animation.LOOP_NONE
 					anim_library.add_animation(key, dup)
 					loaded_anims[key] = "mixamo/" + key
 		temp.queue_free()
-	print("Nactene animace: ", loaded_anims.keys())
-	# DIAG_PRINT
+
 	if anim_player:
-		print("DIAG: anim_player=", anim_player.get_path(), " libs=", anim_player.get_animation_library_list())
-	if char_model:
-		var sk := _find_skeleton(char_model)
-		print("DIAG: skeleton=", sk.name if sk else "NONE", " bones=", sk.get_bone_count() if sk else 0)
+		anim_player.default_blend_time = anim_blend_time
 
 func _remap_animation_tracks(anim: Animation, skel_path: NodePath) -> void:
 	var target_str := String(skel_path)
@@ -138,12 +144,14 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
 			return found
 	return null
 
-func _play_anim(key: String) -> void:
+func _play_anim(key: String, speed_scale: float = 1.0) -> void:
 	if not anim_player or not loaded_anims.has(key):
 		return
 	var full_name: String = loaded_anims[key]
-	if anim_player.current_animation != full_name:
-		anim_player.play(full_name)
+	if current_anim_key != key or anim_player.current_animation != full_name:
+		current_anim_key = key
+		anim_player.play(full_name, anim_blend_time)
+	anim_player.speed_scale = clamp(speed_scale, 0.4, 2.0)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -195,10 +203,15 @@ func _physics_process(delta: float) -> void:
 	visuals.scale.y = lerp(visuals.scale.y, target_visual_y, 14.0 * delta)
 	spring_arm.position.y = lerp(spring_arm.position.y, target_cam_y, 14.0 * delta)
 
-	if not is_on_floor():
+	if is_on_floor():
+		grounded_grace_timer = 0.14
+	else:
+		grounded_grace_timer = max(0.0, grounded_grace_timer - delta)
 		velocity.y -= gravity * delta
-	elif Input.is_key_pressed(KEY_SPACE) and not is_in_cover:
+
+	if Input.is_key_pressed(KEY_SPACE) and grounded_grace_timer > 0.0 and not is_in_cover:
 		velocity.y = jump_velocity
+		grounded_grace_timer = 0.0
 
 	var input_dir := Vector2.ZERO
 	if Input.is_key_pressed(KEY_W): input_dir.y -= 1
@@ -207,45 +220,55 @@ func _physics_process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_D): input_dir.x += 1
 
 	var dir := (transform.basis * Vector3(input_dir.x, 0, input_dir.y)).normalized()
+	var target_vel := Vector3.ZERO
 
 	if is_in_cover:
 		var tangent := Vector3(-cover_normal.z, 0, cover_normal.x).normalized()
 		var move_side := dir.dot(tangent)
-		velocity.x = tangent.x * move_side * crouch_speed
-		velocity.z = tangent.z * move_side * crouch_speed
+		target_vel = tangent * move_side * crouch_speed
 		var to_wall := cover_point - global_position
 		to_wall.y = 0
 		if to_wall.length() > 0.65:
-			velocity.x += to_wall.normalized().x * 2.5
-			velocity.z += to_wall.normalized().z * 2.5
+			target_vel += to_wall.normalized() * 2.5
 	else:
 		var cur_speed := crouch_speed if is_crouching else speed
-		velocity.x = dir.x * cur_speed
-		velocity.z = dir.z * cur_speed
+		target_vel = dir * cur_speed
+
+	var rate := accel_air
+	if is_on_floor():
+		rate = accel_ground if target_vel.length() > 0.1 else decel_ground
+
+	velocity.x = lerp(velocity.x, target_vel.x, clamp(rate * delta, 0.0, 1.0))
+	velocity.z = lerp(velocity.z, target_vel.z, clamp(rate * delta, 0.0, 1.0))
 
 	move_and_slide()
 	_update_animation_state(input_dir)
 
 func _update_animation_state(input_dir: Vector2) -> void:
+	var horiz_speed := Vector2(velocity.x, velocity.z).length()
 	if shoot_anim_timer > 0.0:
 		var shoot_key := "shoot_pistol" if current_weapon == 1 else "shoot_rifle"
 		if loaded_anims.has(shoot_key):
-			_play_anim(shoot_key)
+			_play_anim(shoot_key, 1.15)
 			return
-	if not is_on_floor():
-		_play_anim("jump")
+	if grounded_grace_timer <= 0.0 and not is_on_floor():
+		_play_anim("jump", 1.0)
 		return
-	var moving := input_dir.length() > 0.1
+	var moving := horiz_speed > 0.35
 	if is_crouching or is_in_cover:
-		_play_anim("crouch_walk" if moving else "crouch_idle")
+		if moving:
+			_play_anim("crouch_walk", clamp(horiz_speed / crouch_speed, 0.65, 1.35))
+		else:
+			_play_anim("crouch_idle", 1.0)
 		return
 	if moving:
 		if input_dir.y > 0.1:
-			_play_anim("run_back")
+			_play_anim("run_back", clamp(horiz_speed / speed, 0.7, 1.4))
 		else:
-			_play_anim("run" if loaded_anims.has("run") else "jog")
+			var run_key := "run" if loaded_anims.has("run") else "jog"
+			_play_anim(run_key, clamp(horiz_speed / speed, 0.75, 1.45))
 	else:
-		_play_anim("idle")
+		_play_anim("idle", 1.0)
 
 func _try_enter_cover() -> void:
 	var space := get_world_3d().direct_space_state
