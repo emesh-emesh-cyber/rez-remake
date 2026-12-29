@@ -20,6 +20,7 @@ var pivot := Node3D.new()
 var voice := AudioStreamPlayer3D.new()
 var bark_sound: AudioStreamWAV
 var yelp_sound: AudioStreamWAV
+var wander_points: Array[Vector3] = []
 
 func _ready() -> void:
 	collision_layer = 4 # jde trefit, ale hraci neprekazi
@@ -54,11 +55,21 @@ func _ready() -> void:
 		if not names.is_empty():
 			a.get_animation(names[0]).loop_mode = Animation.LOOP_LINEAR
 			a.play(names[0])
+	var points := get_parent().get_node_or_null("DogWanderPoints")
+	if points:
+		for marker in points.get_children():
+			if marker is Marker3D:
+				wander_points.append(marker.global_position)
 	_new_target()
 
 func _new_target() -> void:
-	target = Vector3(randf_range(-17.0, 17.0), 0.0, randf_range(-17.0, 6.0))
-	limit = 8.0
+	if wander_points.is_empty():
+		target = Vector3(randf_range(-17.0, 17.0), 0.0, randf_range(-17.0, 6.0))
+		limit = 8.0
+	else:
+		target = wander_points.pick_random()
+		var distance := Vector2(target.x - global_position.x, target.z - global_position.z).length()
+		limit = maxf(8.0, distance / maxf(speed, 0.1) + 2.0)
 
 # stekot vyrobeny kodem: klesajici ton s trochou sumu
 func _voice_sound(from: float, to: float, length: float, times: int) -> AudioStreamWAV:

@@ -1,7 +1,8 @@
-[gd_scene load_steps=76 format=3]
+[gd_scene load_steps=77 format=3]
 
 [ext_resource type="Script" path="res://scripts/dog_wanderer.gd" id="1_68daq"]
 [ext_resource type="Script" path="res://scripts/enemy_peeker.gd" id="1_eaqr5"]
+[ext_resource type="Script" path="res://scripts/level_station.gd" id="3_station"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_eaqr5"]
 albedo_color = Color(0.72, 0.7, 0.66, 1)
@@ -231,6 +232,7 @@ roughness = 0.85
 size = Vector3(1.1, 0.7, 0.5)
 
 [node name="LevelStation" type="Node3D"]
+script = ExtResource("3_station")
 
 [node name="Geometry" type="Node3D" parent="."]
 

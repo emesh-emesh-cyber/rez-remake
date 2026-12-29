@@ -104,6 +104,7 @@ func _attack() -> void:
 	if distance > attack_range:
 		return
 
+	GameState.gunshot.emit(origin)
 	var query := PhysicsRayQueryParameters3D.create(origin, destination)
 	query.exclude = [self]
 	var result := get_world_3d().direct_space_state.intersect_ray(query)

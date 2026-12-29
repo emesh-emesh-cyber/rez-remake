@@ -6,28 +6,30 @@ extends CharacterBody3D
 	"Dneska to hraje na hovno!",
 	"Pozor na kolečka, vole!"
 ]
-@export var is_indestructible: bool = false
 @export var speed := 1.6
-@export var health := 100
+@export var wander_radius := 10.0
 
-const FX := preload("res://scripts/fx.gd")
 var dead := false
 var target := Vector3.ZERO
+var wander_center := Vector3.ZERO
 var wait := 0.0
 var limit := 0.0
 var scared := 0.0
 var pivot := Node3D.new() # otocny bod na zemi, kvuli prevraceni
-var half_width := 0.3
 
 @onready var speech_label: Label3D = $Label3D
 @onready var timer: Timer = $Timer
 
 func _ready() -> void:
+	add_to_group("civilian")
+	collision_layer = 0
+	wander_center = global_position
 	_add_wheelchair()
 	speech_label.text = ""
 	timer.wait_time = randf_range(4.0, 8.0)
 	timer.timeout.connect(_say_random_line)
 	timer.start()
+	GameState.gunshot.connect(_on_gunshot)
 	_new_target()
 
 func _add_wheelchair() -> void:
@@ -48,7 +50,6 @@ func _add_wheelchair() -> void:
 	var k := 1.35 / box.size.y # sedici clovek i s vozikem
 	model.scale = Vector3.ONE * k
 	model.position = Vector3(-box.get_center().x, -box.position.y, -box.get_center().z) * k
-	half_width = box.size.x * k * 0.5
 	var shape := BoxShape3D.new()
 	shape.size = box.size * k
 	$CollisionShape3D.shape = shape
@@ -56,8 +57,33 @@ func _add_wheelchair() -> void:
 	speech_label.position.y = -position.y + 1.6
 
 func _new_target() -> void:
-	target = Vector3(randf_range(-15.0, 15.0), 0.0, randf_range(-16.0, 4.0))
+	target = wander_center + Vector3(
+		randf_range(-wander_radius, wander_radius),
+		0.0,
+		randf_range(-wander_radius, wander_radius)
+	)
 	limit = 10.0
+
+
+func _on_gunshot(origin: Vector3) -> void:
+	var distance := global_position.distance_to(origin)
+	if distance <= 22.0:
+		_flee_from(origin)
+
+
+func _flee_from(origin: Vector3) -> void:
+	var away := global_position - origin
+	away.y = 0.0
+	if away.length() < 0.1:
+		away = Vector3.RIGHT.rotated(Vector3.UP, randf_range(-PI, PI))
+	away = away.normalized()
+	var offset := away * randf_range(7.0, 11.0)
+	if offset.length() > wander_radius:
+		offset = offset.normalized() * wander_radius
+	target = wander_center + offset
+	scared = 3.5
+	limit = 3.5
+	wait = 0.0
 
 func _physics_process(delta: float) -> void:
 	if dead:
@@ -93,37 +119,13 @@ func _say_random_line() -> void:
 		speech_label.text = ""
 		timer.wait_time = randf_range(4.0, 8.0)
 
-func take_shot(damage: int, from: Vector3, to: Vector3) -> void:
+func take_shot(_damage: int, from: Vector3, _to: Vector3) -> void:
 	if dead:
 		return
-	var dir := (to - from).normalized()
-	var query := PhysicsRayQueryParameters3D.create(from, to)
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
-	var point: Vector3 = hit.position if hit and hit.collider == self else global_position
-	FX.blood(get_tree().current_scene, point, dir, 16)
-	take_hit(damage)
+	_flee_from(from)
 
-func take_hit(damage: int) -> void:
+func take_hit(_damage: int) -> void:
 	if dead:
 		return
-	if not is_indestructible:
-		health -= damage
-	if health <= 0:
-		_die()
-		return
-	speech_label.text = "Au! Ty kreténe, míř na jiný!"
-	scared = 3.0
-	wait = 0.0
-	_new_target()
-
-func _die() -> void:
-	dead = true
-	timer.stop()
-	speech_label.text = "Kurva... moje kolečka..."
-	collision_layer = 0 # mrtvy neblokuje strely ani hrace
-	velocity = Vector3.ZERO
-	var fall := create_tween().set_parallel(true)
-	fall.tween_property(pivot, "rotation:z", PI * 0.5, 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	fall.tween_property(pivot, "position:y", -position.y + half_width, 0.5)
-	await get_tree().create_timer(3.0).timeout
-	speech_label.text = ""
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	_flee_from(player.global_position if player else global_position - global_transform.basis.z)

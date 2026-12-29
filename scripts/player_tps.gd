@@ -34,6 +34,8 @@ extends CharacterBody3D
 @export var crouch_cam_y: float = 1.05
 @export var stand_cam_y: float = 1.75
 @export var max_health: int = 100
+@export var fall_damage_threshold: float = 3.0
+@export var fall_damage_per_meter: float = 18.0
 
 @onready var spring_arm: SpringArm3D = $SpringArm3D
 @onready var cam: Camera3D = $SpringArm3D/Camera3D
@@ -63,6 +65,9 @@ var loaded_anims: Dictionary = {}
 var current_anim_key: String = ""
 var spectator_cam: Camera3D = null
 var health: int = 100
+var _spawn_position := Vector3.ZERO
+var _fall_peak_y := 0.0
+var _tracking_fall := false
 var ammo_ui: CanvasLayer
 var pistol_audio: AudioStreamPlayer
 var shotgun_audio: AudioStreamPlayer
@@ -109,6 +114,8 @@ func _ready() -> void:
 	shotgun_audio.stream = FX.shot_sound(0.7, 7.0, 65.0)
 	add_child(shotgun_audio)
 	health = max_health
+	_spawn_position = global_position
+	_fall_peak_y = global_position.y
 	floor_snap_length = 0.35
 	visuals.scale = Vector3.ONE
 	_load_character_model()
@@ -778,6 +785,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z = lerp(velocity.z, target_vel.z, clamp(rate * delta, 0.0, 1.0))
 
 	move_and_slide()
+	_update_fall_damage()
 	if hand_attach and skeleton:
 		var b_idx := skeleton.find_bone(hand_attach.bone_name)
 		if b_idx != -1:
@@ -874,6 +882,7 @@ func _shoot() -> void:
 	fire_cooldown = 0.22 if current_weapon == 1 else 0.75
 	shoot_anim_timer = 0.25
 	(pistol_audio if current_weapon == 1 else shotgun_audio).play()
+	GameState.gunshot.emit(cam.global_position)
 
 	var base_dir := -ray.global_transform.basis.z
 	for i in range(pellets):
@@ -900,9 +909,24 @@ func _shoot() -> void:
 func take_damage(damage: int) -> void:
 	health = max(0, health - damage)
 	if health == 0:
-		global_position = Vector3(-2.5, 0.9, 1.5)
+		global_position = _spawn_position
 		velocity = Vector3.ZERO
 		health = max_health
+
+
+func _update_fall_damage() -> void:
+	if is_on_floor():
+		if _tracking_fall:
+			var drop := _fall_peak_y - global_position.y
+			_tracking_fall = false
+			if drop > fall_damage_threshold:
+				take_damage(ceili((drop - fall_damage_threshold) * fall_damage_per_meter))
+	else:
+		if not _tracking_fall:
+			_tracking_fall = true
+			_fall_peak_y = global_position.y
+		else:
+			_fall_peak_y = maxf(_fall_peak_y, global_position.y)
 
 
 func get_health() -> int:

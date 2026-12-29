@@ -4,6 +4,7 @@ extends SceneTree
 func _initialize() -> void:
 	var root := Node3D.new()
 	root.name = "LevelStation"
+	root.set_script(load("res://scripts/level_station.gd"))
 
 	var colors := {
 		"ground": Color(0.72, 0.70, 0.66),

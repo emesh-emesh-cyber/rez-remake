@@ -1,0 +1,57 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/player_tps.gd" id="1_player"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_Player"]
+albedo_color = Color(0.15, 0.15, 0.18, 1)
+
+[sub_resource type="CapsuleMesh" id="Mesh_Player"]
+material = SubResource("Mat_Player")
+radius = 0.4
+height = 1.8
+
+[sub_resource type="StandardMaterial3D" id="Mat_Mohawk"]
+albedo_color = Color(0.95, 0.1, 0.65, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_Mohawk"]
+material = SubResource("Mat_Mohawk")
+size = Vector3(0.14, 0.45, 0.55)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Gun"]
+albedo_color = Color(0.1, 0.1, 0.1, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_Gun"]
+material = SubResource("Mat_Gun")
+
+[sub_resource type="CapsuleShape3D" id="Shape_Player"]
+radius = 0.4
+height = 1.8
+
+[node name="Player" type="CharacterBody3D"]
+script = ExtResource("1_player")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("Shape_Player")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Body" type="MeshInstance3D" parent="Visuals"]
+mesh = SubResource("Mesh_Player")
+
+[node name="Mohawk" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 1, 0)
+mesh = SubResource("Mesh_Mohawk")
+
+[node name="GunMesh" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.45, 0.25, -0.55)
+mesh = SubResource("Mesh_Gun")
+
+[node name="SpringArm3D" type="SpringArm3D" parent="."]
+position = Vector3(0.65, 1.75, 0)
+spring_length = 3.8
+
+[node name="Camera3D" type="Camera3D" parent="SpringArm3D"]
+current = true
+
+[node name="RayCast3D" type="RayCast3D" parent="SpringArm3D/Camera3D"]
+target_position = Vector3(0, 0, -80)
