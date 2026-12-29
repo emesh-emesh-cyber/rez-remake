@@ -17,6 +17,11 @@ var anim_library: AnimationLibrary
 var loaded_anims: Dictionary = {}
 var current_anim: String = ""
 var is_dead: bool = false
+var alerted := false
+var home := Vector3.INF
+var stroll := Vector3.ZERO
+var pause := 1.0
+var fire_time := 0.0
 var shot_audio: AudioStreamPlayer3D
 const FX := preload("res://scripts/fx.gd")
 # zona: [kosti za sebou], polomer, nasobic poskozeni
@@ -34,9 +39,10 @@ const ZONES := {
 
 const CHARACTER_SCENE := "res://assets/models/characters/player/hrac-kluk.fbx"
 const ANIMATIONS := {
-	"idle": "res://assets/anims/idle.fbx",
-	"run": "res://assets/anims/rifle-run.fbx",
-	"death": "res://assets/anims/rifle-run-to-dying.fbx",
+	"idle": "res://assets/anims/pack/e_idle.fbx",
+	"run": "res://assets/anims/pack/e_run.fbx",
+	"death": "res://assets/anims/pack/e_death.fbx",
+	"fire": "res://assets/anims/pack/e_fire.fbx",
 }
 
 
@@ -53,9 +59,11 @@ func _ready() -> void:
 	attack_timer.start()
 	_play_animation("idle")
 	shot_audio = AudioStreamPlayer3D.new()
-	shot_audio.stream = FX.shot_sound(0.3, 16.0, 110.0)
+	shot_audio.stream = FX.shot_sound(0.6, 8.0, 65.0)
 	shot_audio.position.y = 0.5
 	add_child(shot_audio)
+	_attach_shotgun()
+	GameState.gunshot.connect(_on_gunshot)
 
 
 func _physics_process(delta: float) -> void:
@@ -79,7 +87,12 @@ func _physics_process(delta: float) -> void:
 	to_player.y = 0.0
 	var distance := to_player.length()
 
-	if distance <= detection_range and distance > 5.5:
+	if not alerted:
+		alerted = _senses_player(distance)
+		_wander(delta)
+		return
+
+	if distance > 5.5:
 		var direction := to_player.normalized()
 		velocity.x = lerp(velocity.x, direction.x * move_speed, clamp(6.0 * delta, 0.0, 1.0))
 		velocity.z = lerp(velocity.z, direction.z * move_speed, clamp(6.0 * delta, 0.0, 1.0))
@@ -91,11 +104,13 @@ func _physics_process(delta: float) -> void:
 		look_at(global_position + to_player, Vector3.UP)
 
 	move_and_slide()
-	_play_animation("run" if Vector2(velocity.x, velocity.z).length() > 0.25 else "idle")
+	fire_time -= delta
+	if fire_time <= 0.0:
+		_play_animation("run" if Vector2(velocity.x, velocity.z).length() > 0.25 else "idle")
 
 
 func _attack() -> void:
-	if is_dead or not is_instance_valid(player):
+	if is_dead or not alerted or not is_instance_valid(player):
 		return
 
 	var origin := global_position + Vector3.UP * 0.4
@@ -104,13 +119,18 @@ func _attack() -> void:
 	if distance > attack_range:
 		return
 
-	GameState.gunshot.emit(origin)
 	var query := PhysicsRayQueryParameters3D.create(origin, destination)
 	query.exclude = [self]
 	var result := get_world_3d().direct_space_state.intersect_ray(query)
+	if not (result and result.collider == player):
+		return # nevidi na hrace, nestrili do zdi
 	shot_audio.play()
-	if result and result.collider and result.collider.has_method("take_damage"):
-		result.collider.take_damage(attack_damage)
+	fire_time = 0.5
+	current_anim = ""
+	_play_animation("fire")
+	GameState.gunshot.emit(origin)
+	# brokovnice: zblizka boli hodne, na dalku malo
+	player.take_damage(roundi(lerpf(24.0, 3.0, clampf((distance - 3.0) / 11.0, 0.0, 1.0))))
 
 
 func take_shot(damage: int, from: Vector3, to: Vector3) -> void:
@@ -143,6 +163,71 @@ func take_shot(damage: int, from: Vector3, to: Vector3) -> void:
 	health_label.text += "  " + best
 
 
+func _wander(delta: float) -> void:
+	# pomalu se toula kolem sveho mista
+	if home == Vector3.INF:
+		home = global_position
+		stroll = home
+	var to := stroll - global_position
+	to.y = 0.0
+	velocity.x = 0.0
+	velocity.z = 0.0
+	if to.length() > 0.4 and not is_on_wall():
+		velocity.x = to.normalized().x * 0.8
+		velocity.z = to.normalized().z * 0.8
+		look_at(global_position + to, Vector3.UP)
+	else:
+		pause -= delta
+		if pause <= 0.0:
+			pause = randf_range(2.0, 5.0)
+			stroll = home + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
+	move_and_slide()
+	_play_animation("run" if Vector2(velocity.x, velocity.z).length() > 0.1 else "idle")
+
+
+func _senses_player(distance: float) -> bool:
+	# sluch: beh je slyset dal nez plizeni
+	var v: float = player.velocity.length()
+	var hear := 2.5 if player.is_crouching else (11.0 if v > 4.0 else (6.0 if v > 0.5 else 2.0))
+	if distance < hear:
+		return true
+	# zrak: kuzel 110 stupnu pred nepritelem, zdi prekazi
+	var eye := global_position + Vector3.UP * 0.7
+	var aim_at: Vector3 = player.get_node("CollisionShape3D").global_position
+	if eye.distance_to(aim_at) > 24.0 or (-global_basis.z).angle_to(aim_at - eye) > deg_to_rad(55.0):
+		return false
+	var q := PhysicsRayQueryParameters3D.create(eye, aim_at)
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit and hit.collider == player
+
+
+func _on_gunshot(origin: Vector3) -> void:
+	if not is_dead and global_position.distance_to(origin) < 30.0:
+		alerted = true
+
+
+func _attach_shotgun() -> void:
+	var path := "res://assets/models/weapons/shotgun/scene.gltf"
+	if not skeleton or not ResourceLoader.exists(path):
+		return
+	var hand := BoneAttachment3D.new()
+	hand.bone_name = "mixamorig_RightHand"
+	skeleton.add_child(hand)
+	var gun := (load(path) as PackedScene).instantiate() as Node3D
+	hand.add_child(gun)
+	var src := preload("res://scripts/player_tps.gd").new() # stejne usazeni jako mel hrac
+	gun.scale = src.shotgun_scale
+	gun.position = src.shotgun_offset
+	gun.rotation_degrees = src.shotgun_rotation_deg
+	gun.rotate_object_local(Vector3.RIGHT, deg_to_rad(src.shotgun_barrel_pitch_deg))
+	if src.shotgun_roll_180:
+		gun.rotate_object_local(Vector3.FORWARD, PI)
+	src.free()
+	for flash: Node3D in gun.find_children("Clar*", "", true, false):
+		flash.visible = false
+
+
 func _bone_pos(bone: String) -> Vector3:
 	var i := skeleton.find_bone("mixamorig_" + bone)
 	if i < 0:
@@ -153,6 +238,7 @@ func _bone_pos(bone: String) -> Vector3:
 func take_hit(damage: int) -> void:
 	if is_dead:
 		return
+	alerted = true
 	health = max(0, health - damage)
 	_update_health_label()
 	if health == 0:

@@ -69,6 +69,7 @@ var _spawn_position := Vector3.ZERO
 var _fall_peak_y := 0.0
 var _tracking_fall := false
 var ammo_ui: CanvasLayer
+var aim: CanvasLayer
 var pistol_audio: AudioStreamPlayer
 var shotgun_audio: AudioStreamPlayer
 const FX := preload("res://scripts/fx.gd")
@@ -78,22 +79,23 @@ const SHOTGUN_SCENE_PATH := "res://assets/models/weapons/shotgun/scene.gltf"
 
 const ANIM_FILES := {
 	"idle": "res://assets/anims/idle.fbx",
-	"pistol_idle": "res://assets/anims/pistol-idle.fbx",
-	"pistol_walk": "res://assets/anims/pistol-walk.fbx",
-	"pistol_run": "res://assets/anims/pistol-run.fbx",
-	"pistol_strafe": "res://assets/anims/pistol-strafe-both.fbx",
-	"pistol_jump": "res://assets/anims/pistol-jump-at-place.fbx",
+	"pistol_idle": "res://assets/anims/pack/p_idle.fbx",
+	"pistol_walk": "res://assets/anims/pack/p_walk.fbx",
+	"pistol_run": "res://assets/anims/pack/p_run.fbx",
+	"pistol_strafe": "res://assets/anims/pack/p_strafe.fbx",
+	"pistol_strafe_r": "res://assets/anims/pack/p_strafe2.fbx",
+	"pistol_jump": "res://assets/anims/pack/p_jump.fbx",
 	"pistol_run_jump": "res://assets/anims/pistol-running-jump.fbx",
 	"shoot_pistol": "res://assets/anims/pistol-shooting.fbx",
 	"run": "res://assets/anims/rifle-run.fbx",
 	"jog": "res://assets/anims/jog-forward.fbx",
-	"run_back": "res://assets/anims/backwards-rifle-run.fbx",
+	"run_back": "res://assets/anims/pack/p_back.fbx",
 	"rifle_start_run": "res://assets/anims/rifle-start-run.fbx",
 	"rifle_stop_run": "res://assets/anims/rifle-run-to-stop.fbx",
 	"rifle_strafe_left": "res://assets/anims/rifle-strafe-left.fbx",
 	"rifle_strafe_right": "res://assets/anims/rifle-strafe-right.fbx",
 	"jump": "res://assets/anims/rifle-jump.fbx",
-	"crouch_idle": "res://assets/anims/rifle-crouch-idle.fbx",
+	"crouch_idle": "res://assets/anims/pack/p_kneel.fbx",
 	"crouch_walk": "res://assets/anims/rifle-crouch-walk.fbx",
 	"crouch_strafe_left": "res://assets/anims/rifle-crouch-strafe-left.fbx",
 	"crouch_strafe_right": "res://assets/anims/rifle-crouch-strafe-right.fbx",
@@ -106,6 +108,8 @@ func _ready() -> void:
 	add_to_group("player")
 	ammo_ui = preload("res://scripts/ammo.gd").new()
 	add_child(ammo_ui)
+	aim = preload("res://scripts/aim.gd").new()
+	add_child(aim)
 	pistol_audio = AudioStreamPlayer.new()
 	pistol_audio.stream = FX.shot_sound(0.25, 22.0, 150.0)
 	pistol_audio.max_polyphony = 4
@@ -468,7 +472,7 @@ func _load_external_animations() -> void:
 					if skel_path != NodePath(""):
 						_remap_and_clean_tracks(dup, skel_path, _find_skeleton(temp))
 					if key in [
-						"idle", "pistol_idle", "pistol_walk", "pistol_run", "pistol_strafe",
+						"idle", "pistol_idle", "pistol_walk", "pistol_run", "pistol_strafe", "pistol_strafe_r",
 						"run", "jog", "run_back", "rifle_strafe_left", "rifle_strafe_right",
 						"crouch_idle", "crouch_walk", "crouch_strafe_left", "crouch_strafe_right"
 					]:
@@ -573,7 +577,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			spectator_cam.rotation.x = clamp(spectator_cam.rotation.x - event.relative.y * mouse_sensitivity, -1.45, 1.45)
 			return
 		rotate_y(-event.relative.x * mouse_sensitivity)
-		spring_arm.rotate_x(-event.relative.y * mouse_sensitivity)
+		spring_arm.rotate_x(-event.relative.y * mouse_sensitivity * (0.6 if aim.active else 1.0))
 		spring_arm.rotation.x = clamp(spring_arm.rotation.x, -1.0, 0.55)
 	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -681,7 +685,7 @@ func _toggle_spectator_mode() -> void:
 	print("SPECTATOR=", spectator_mode)
 
 func _set_weapon(w: int) -> void:
-	current_weapon = w
+	current_weapon = 1 # hrac ma jen pistoli
 	_update_weapon_visual()
 
 func _update_weapon_visual() -> void:
@@ -721,14 +725,8 @@ func _physics_process(delta: float) -> void:
 	fire_cooldown = max(0.0, fire_cooldown - delta)
 	shoot_anim_timer = max(0.0, shoot_anim_timer - delta)
 
-	var wants_cover := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-	if wants_cover and not is_in_cover:
-		_try_enter_cover()
-	elif not wants_cover and is_in_cover:
-		is_in_cover = false
-
 	var prev_crouch := is_crouching
-	var want_crouch := Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_C) or is_in_cover
+	var want_crouch := Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_C)
 	if is_crouching and not want_crouch and test_move(global_transform, Vector3.UP * 0.65):
 		want_crouch = true # nad hlavou neni misto
 	if want_crouch != is_crouching:
@@ -774,7 +772,7 @@ func _physics_process(delta: float) -> void:
 		if to_wall.length() > 0.65:
 			target_vel += to_wall.normalized() * 2.5
 	else:
-		var cur_speed := crouch_speed if is_crouching else speed
+		var cur_speed := (crouch_speed if is_crouching else speed) * (0.5 if aim.active else 1.0)
 		target_vel = dir * cur_speed
 
 	var rate := accel_air
@@ -831,7 +829,7 @@ func _update_animation_state(input_dir: Vector2) -> void:
 	if moving:
 		if current_weapon == 1:
 			if abs(input_dir.x) > 0.5 and abs(input_dir.y) < 0.3:
-				_play_first_available(["pistol_strafe", "pistol_walk", "pistol_run"], clamp(horiz_speed / speed, 0.75, 1.35))
+				_play_first_available(["pistol_strafe_r" if input_dir.x > 0.0 else "pistol_strafe", "pistol_walk"], clamp(horiz_speed / speed, 0.75, 1.35))
 			elif input_dir.y > 0.1:
 				_play_first_available(["run_back", "pistol_walk"], clamp(horiz_speed / speed, 0.75, 1.35))
 			elif horiz_speed > speed * 0.65:
@@ -886,7 +884,7 @@ func _shoot() -> void:
 
 	var base_dir := -ray.global_transform.basis.z
 	for i in range(pellets):
-		var spread := 0.0 if current_weapon == 1 else 0.05
+		var spread := 0.0 if aim.active else 0.025
 		var shot_dir := (base_dir + Vector3(
 			randf_range(-spread, spread),
 			randf_range(-spread, spread),
@@ -900,6 +898,8 @@ func _shoot() -> void:
 		query.exclude = [self]
 		var res := space.intersect_ray(query)
 		var damage: int = ammo_ui.damage(current_weapon, global_position.distance_to(res.position)) if res else 0
+		if aim.active:
+			damage = roundi(damage * 1.35)
 		if res and res.collider and res.collider.has_method("take_shot"):
 			res.collider.take_shot(damage, cam.global_position, cam.global_position + shot_dir * 80.0)
 		elif res and res.collider and res.collider.has_method("take_hit"):
@@ -931,3 +931,6 @@ func _update_fall_damage() -> void:
 
 func get_health() -> int:
 	return health
+
+func spectator_enabled_now() -> bool:
+	return spectator_mode

@@ -7,6 +7,7 @@ const MODEL := "res://assets/models/dog/scene.gltf"
 @export var height := 0.28 # vyska psa v metrech
 @export var yaw_fix_deg := 0.0 # kdyz beha bokem nebo pozpatku: 90, -90, 180
 var target := Vector3.ZERO
+var home := Vector3.ZERO
 var wait := 0.0
 var limit := 0.0
 var model: Node3D
@@ -25,10 +26,10 @@ var wander_points: Array[Vector3] = []
 func _ready() -> void:
 	collision_layer = 4 # jde trefit, ale hraci neprekazi
 	var shape := CollisionShape3D.new()
-	var ball := SphereShape3D.new()
-	ball.radius = 0.25
-	shape.shape = ball
-	shape.position.y = 0.18
+	var legs := BoxShape3D.new()
+	legs.size = Vector3(0.32, 0.14, 0.42)
+	shape.shape = legs
+	shape.position.y = 0.07
 	add_child(shape)
 	model = (load(MODEL) as PackedScene).instantiate()
 	add_child(pivot)
@@ -60,11 +61,22 @@ func _ready() -> void:
 		for marker in points.get_children():
 			if marker is Marker3D:
 				wander_points.append(marker.global_position)
+	home = global_position
 	_new_target()
+	GameState.gunshot.connect(_on_gunshot)
+
+func _on_gunshot(origin: Vector3) -> void:
+	if not dead and global_position.distance_to(origin) < 8.0:
+		var away := global_position - origin
+		away.y = 0.0
+		target = global_position + away.normalized() * 7.0
+		scared = 2.5
+		limit = 2.5
+		wait = 0.0
 
 func _new_target() -> void:
 	if wander_points.is_empty():
-		target = Vector3(randf_range(-17.0, 17.0), 0.0, randf_range(-17.0, 6.0))
+		target = home + Vector3(randf_range(-10.0, 10.0), 0.0, randf_range(-10.0, 10.0))
 		limit = 8.0
 	else:
 		target = wander_points.pick_random()
@@ -111,8 +123,6 @@ func take_shot(damage: int, from: Vector3, to: Vector3) -> void:
 	var away := global_position - from
 	away.y = 0.0
 	target = global_position + away.normalized() * 7.0
-	target.x = clampf(target.x, -17.0, 17.0)
-	target.z = clampf(target.z, -17.0, 6.0)
 	scared = 2.5
 	limit = 2.5
 	wait = 0.0

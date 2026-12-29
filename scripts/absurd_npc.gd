@@ -10,6 +10,7 @@ extends CharacterBody3D
 @export var wander_radius := 10.0
 
 var dead := false
+var health := 100
 var target := Vector3.ZERO
 var wander_center := Vector3.ZERO
 var wait := 0.0
@@ -67,7 +68,7 @@ func _new_target() -> void:
 
 func _on_gunshot(origin: Vector3) -> void:
 	var distance := global_position.distance_to(origin)
-	if distance <= 22.0:
+	if distance <= 8.0:
 		_flee_from(origin)
 
 
@@ -119,13 +120,26 @@ func _say_random_line() -> void:
 		speech_label.text = ""
 		timer.wait_time = randf_range(4.0, 8.0)
 
-func take_shot(_damage: int, from: Vector3, _to: Vector3) -> void:
+func take_shot(damage: int, from: Vector3, to: Vector3) -> void:
 	if dead:
 		return
-	_flee_from(from)
+	preload("res://scripts/fx.gd").blood(get_tree().current_scene, global_position, (to - from).normalized(), 16)
+	_damage(damage, from)
 
-func take_hit(_damage: int) -> void:
-	if dead:
+func take_hit(damage: int) -> void:
+	if not dead:
+		_damage(damage, global_position + global_transform.basis.z)
+
+func _damage(damage: int, from: Vector3) -> void:
+	health -= damage
+	if health > 0:
+		_flee_from(from)
 		return
-	var player := get_tree().get_first_node_in_group("player") as Node3D
-	_flee_from(player.global_position if player else global_position - global_transform.basis.z)
+	dead = true
+	timer.stop()
+	speech_label.text = "Kurva... moje kolečka..."
+	collision_layer = 0
+	velocity = Vector3.ZERO
+	var fall := create_tween().set_parallel(true)
+	fall.tween_property(pivot, "rotation:z", PI * 0.5, 0.5)
+	fall.tween_property(pivot, "position:y", -0.4, 0.5)

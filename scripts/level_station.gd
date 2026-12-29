@@ -22,6 +22,8 @@ func _ready() -> void:
 	_spawn_civilians()
 	_spawn_dog()
 	_add_train_goal()
+	await get_tree().physics_frame
+	preload("res://scripts/props.gd").spawn(self)
 
 
 func _process(_delta: float) -> void:
@@ -125,6 +127,13 @@ func _spawn_civilians() -> void:
 		civilian.set("roam_radius", 6.0)
 		add_child(civilian)
 
+	var dancer := CIVILIAN_SCENE.instantiate() as CharacterBody3D
+	dancer.name = "Breakdancer"
+	dancer.position = Vector3(-9, 0.1, 45)
+	dancer.set("presentation", "dancer")
+	dancer.set("outfit_color", Color(0.8, 0.5, 0.2))
+	add_child(dancer)
+
 	var wheelchair := WHEELCHAIR_CIVILIAN_SCENE.instantiate() as CharacterBody3D
 	wheelchair.position = Vector3(14, 0.7, 132) if randf() < 0.5 else Vector3(-14, 0.7, 145)
 	add_child(wheelchair)
@@ -143,7 +152,6 @@ func _spawn_dog() -> void:
 	dog.set_script(dog_script)
 	dog.position = Vector3(2, 6.1, 3)
 	add_child(dog)
-	dog.collision_layer = 0
 
 
 func _add_train_goal() -> void:
