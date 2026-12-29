@@ -1,0 +1,11 @@
+Model Information:
+* title:	Tatra T3
+* source:	https://sketchfab.com/3d-models/tatra-t3-76aa08d7c06340fc89229551c45e3c3a
+* author:	conflig (https://sketchfab.com/conflig)
+
+Model License:
+* license type:	CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)
+* requirements:	Author must be credited. No commercial use.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Tatra T3" (https://sketchfab.com/3d-models/tatra-t3-76aa08d7c06340fc89229551c45e3c3a) by conflig (https://sketchfab.com/conflig) licensed under CC-BY-NC-4.0 (http://creativecommons.org/licenses/by-nc/4.0/)

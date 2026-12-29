@@ -1,0 +1,11 @@
+Model Information:
+* title:	Wagon with hatches
+* source:	https://sketchfab.com/3d-models/wagon-with-hatches-519d73147ced4148929fd0e4c5474ce7
+* author:	Exsp (https://sketchfab.com/Exsp)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Wagon with hatches" (https://sketchfab.com/3d-models/wagon-with-hatches-519d73147ced4148929fd0e4c5474ce7) by Exsp (https://sketchfab.com/Exsp) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

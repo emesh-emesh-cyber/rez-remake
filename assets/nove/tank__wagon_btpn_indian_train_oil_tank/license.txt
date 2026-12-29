@@ -1,0 +1,11 @@
+Model Information:
+* title:	Tank_ Wagon_BTPN_indian_train_oil_tank
+* source:	https://sketchfab.com/3d-models/tank--wagon-btpn-indian-train-oil-tank-a267e10a941d494b820a38e7c62b13e9
+* author:	GameChangz (https://sketchfab.com/krupesh2736)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Tank_ Wagon_BTPN_indian_train_oil_tank" (https://sketchfab.com/3d-models/tank--wagon-btpn-indian-train-oil-tank-a267e10a941d494b820a38e7c62b13e9) by GameChangz (https://sketchfab.com/krupesh2736) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

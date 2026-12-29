@@ -1,0 +1,11 @@
+Model Information:
+* title:	Carbon-frame-bike
+* source:	https://sketchfab.com/3d-models/carbon-frame-bike-5006b9ee65e8448d8276a9e328feeed5
+* author:	leqsotv054 (https://sketchfab.com/leqsotv054)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Carbon-frame-bike" (https://sketchfab.com/3d-models/carbon-frame-bike-5006b9ee65e8448d8276a9e328feeed5) by leqsotv054 (https://sketchfab.com/leqsotv054) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
