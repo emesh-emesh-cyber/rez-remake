@@ -6,7 +6,7 @@ extends CharacterBody3D
 @export var attack_damage: int = 8
 @export var detection_range: float = 16.0
 @export var gravity: float = 18.0
-@export var model_tint: Color = Color(1.0, 0.78, 0.72, 1.0)
+@export var model_tint: Color = Color.WHITE
 
 var health: int
 var player: Node3D = null
@@ -23,7 +23,17 @@ var stroll := Vector3.ZERO
 var pause := 1.0
 var fire_time := 0.0
 var shot_audio: AudioStreamPlayer3D
+var alert_audio: AudioStreamPlayer3D
+var footstep_audio: AudioStreamPlayer3D
+var has_seen_player := false
+var _walking_stream: AudioStreamMP3
+var _running_stream: AudioStreamMP3
 const FX := preload("res://scripts/fx.gd")
+const HUMANOID := preload("res://scripts/humanoid.gd")
+const PISTOL_SHOT := preload("res://assets/audio/pistol-shot.mp3")
+const WALKING_SOUND := preload("res://assets/audio/walking.mp3")
+const RUNNING_SOUND := preload("res://assets/audio/running.mp3")
+const ENEMY_HEY_SOUND := preload("res://assets/audio/enemy-hey.mp3")
 # zona: [kosti za sebou], polomer, nasobic poskozeni
 const ZONES := {
 	"HLAVA": [["Head", "HeadTop_End"], 0.13, 4.0],
@@ -59,9 +69,27 @@ func _ready() -> void:
 	attack_timer.start()
 	_play_animation("idle")
 	shot_audio = AudioStreamPlayer3D.new()
-	shot_audio.stream = FX.shot_sound(0.6, 8.0, 65.0)
+	shot_audio.stream = PISTOL_SHOT
 	shot_audio.position.y = 0.5
 	add_child(shot_audio)
+	alert_audio = AudioStreamPlayer3D.new()
+	alert_audio.name = "AlertVoice"
+	alert_audio.stream = ENEMY_HEY_SOUND
+	alert_audio.position.y = 1.1
+	alert_audio.unit_size = 10.0
+	alert_audio.max_distance = 28.0
+	alert_audio.volume_db = -5.0
+	add_child(alert_audio)
+	_walking_stream = WALKING_SOUND.duplicate() as AudioStreamMP3
+	_walking_stream.loop = true
+	_running_stream = RUNNING_SOUND.duplicate() as AudioStreamMP3
+	_running_stream.loop = true
+	footstep_audio = AudioStreamPlayer3D.new()
+	footstep_audio.name = "Footsteps"
+	footstep_audio.unit_size = 7.0
+	footstep_audio.max_distance = 17.0
+	footstep_audio.volume_db = -10.0
+	add_child(footstep_audio)
 	_attach_shotgun()
 	GameState.gunshot.connect(_on_gunshot)
 
@@ -75,6 +103,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			velocity.y -= gravity * delta
 		move_and_slide()
+		footstep_audio.stop()
 		return
 	if not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player")
@@ -87,8 +116,11 @@ func _physics_process(delta: float) -> void:
 	to_player.y = 0.0
 	var distance := to_player.length()
 
+	if not has_seen_player and _can_see_player(distance):
+		has_seen_player = true
+		alert_audio.play()
 	if not alerted:
-		alerted = _senses_player(distance)
+		alerted = has_seen_player or _can_hear_player(distance)
 		_wander(delta)
 		return
 
@@ -104,6 +136,7 @@ func _physics_process(delta: float) -> void:
 		look_at(global_position + to_player, Vector3.UP)
 
 	move_and_slide()
+	_update_footsteps()
 	fire_time -= delta
 	if fire_time <= 0.0:
 		_play_animation("run" if Vector2(velocity.x, velocity.z).length() > 0.25 else "idle")
@@ -182,16 +215,17 @@ func _wander(delta: float) -> void:
 			pause = randf_range(2.0, 5.0)
 			stroll = home + Vector3(randf_range(-3, 3), 0, randf_range(-3, 3))
 	move_and_slide()
+	_update_footsteps()
 	_play_animation("run" if Vector2(velocity.x, velocity.z).length() > 0.1 else "idle")
 
 
-func _senses_player(distance: float) -> bool:
-	# sluch: beh je slyset dal nez plizeni
+func _can_hear_player(distance: float) -> bool:
 	var v: float = player.velocity.length()
 	var hear := 2.5 if player.is_crouching else (11.0 if v > 4.0 else (6.0 if v > 0.5 else 2.0))
-	if distance < hear:
-		return true
-	# zrak: kuzel 110 stupnu pred nepritelem, zdi prekazi
+	return distance < hear
+
+
+func _can_see_player(distance: float) -> bool:
 	var eye := global_position + Vector3.UP * 0.7
 	var aim_at: Vector3 = player.get_node("CollisionShape3D").global_position
 	if eye.distance_to(aim_at) > 24.0 or (-global_basis.z).angle_to(aim_at - eye) > deg_to_rad(55.0):
@@ -200,6 +234,19 @@ func _senses_player(distance: float) -> bool:
 	q.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	return hit and hit.collider == player
+
+
+func _update_footsteps() -> void:
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	if not is_on_floor() or horizontal_speed < 0.2:
+		footstep_audio.stop()
+		return
+	var sample := _running_stream if horizontal_speed > 1.2 else _walking_stream
+	if footstep_audio.stream != sample:
+		footstep_audio.stop()
+		footstep_audio.stream = sample
+	if not footstep_audio.playing:
+		footstep_audio.play()
 
 
 func _on_gunshot(origin: Vector3) -> void:
@@ -274,6 +321,8 @@ func _load_character_model() -> void:
 		push_warning("Enemy character model has no Skeleton3D.")
 		return
 	_tint_model_textures(character_model)
+	HUMANOID.shave_head(character_model, skeleton)
+	_apply_skinhead_appearance(character_model)
 
 
 func _load_animations() -> void:
@@ -362,6 +411,36 @@ func _tint_model_textures(model: Node) -> void:
 				var tinted_material := source_material.duplicate() as StandardMaterial3D
 				tinted_material.albedo_color *= model_tint
 				mesh_instance.set_surface_override_material(surface_index, tinted_material)
+
+func _apply_skinhead_appearance(model: Node) -> void:
+	for mesh_instance: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var part_name := mesh_instance.name.to_lower()
+		if "hair" in part_name:
+			mesh_instance.visible = false
+			continue
+
+		var outfit_tint: Color
+		if "suit" in part_name:
+			outfit_tint = Color(0.11, 0.12, 0.14)
+		elif "shirt" in part_name:
+			outfit_tint = Color(0.2, 0.21, 0.22)
+		elif "pants" in part_name:
+			outfit_tint = Color(0.28, 0.4, 0.64)
+		elif "belt" in part_name:
+			outfit_tint = Color(0.07, 0.06, 0.05)
+		elif "shoes" in part_name:
+			outfit_tint = Color(0.055, 0.055, 0.06)
+			mesh_instance.scale *= Vector3(1.15, 2.1, 1.3)
+		else:
+			continue
+
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var source_material := mesh_instance.get_active_material(surface_index)
+			if source_material is StandardMaterial3D:
+				var outfit_material := source_material.duplicate() as StandardMaterial3D
+				outfit_material.albedo_color *= outfit_tint
+				outfit_material.roughness = 0.72
+				mesh_instance.set_surface_override_material(surface_index, outfit_material)
 
 
 func _find_skeleton(node: Node) -> Skeleton3D:

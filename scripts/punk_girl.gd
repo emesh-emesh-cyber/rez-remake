@@ -37,8 +37,19 @@ static func apply(model: Node) -> void:
 				_fill(img, src, uv[idx[t]] * size, uv[idx[t + 1]] * size, uv[idx[t + 2]] * size, col)
 		img.generate_mipmaps()
 		mat.albedo_texture = ImageTexture.create_from_image(img)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+		mat.albedo_color.a = 1.0
 		mat.roughness = 0.6
 		body.set_surface_override_material(0, mat)
+	for body: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for surface_index in range(body.mesh.get_surface_count()):
+			var source_material := body.get_active_material(surface_index) as StandardMaterial3D
+			if not source_material:
+				continue
+			var opaque_material := source_material.duplicate() as StandardMaterial3D
+			opaque_material.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+			opaque_material.albedo_color.a = 1.0
+			body.set_surface_override_material(surface_index, opaque_material)
 
 static func _fill(img: Image, src: Image, a: Vector2, b: Vector2, c: Vector2, col: Color) -> void:
 	var lo := a.min(b).min(c).floor()

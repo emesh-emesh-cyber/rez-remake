@@ -58,9 +58,14 @@ var hand_attach: BoneAttachment3D = null
 var pistol_node: Node3D = null
 var shotgun_node: Node3D = null
 var muzzle_marker: Marker3D = null
+var muzzle_flash: MeshInstance3D = null
+var muzzle_flash_light: OmniLight3D = null
+var muzzle_flash_timer := 0.0
 
 var anim_player: AnimationPlayer = null
 var anim_library: AnimationLibrary = null
+var pistol_action_player: AnimationPlayer = null
+var pistol_action_library: AnimationLibrary = null
 var loaded_anims: Dictionary = {}
 var current_anim_key: String = ""
 var spectator_cam: Camera3D = null
@@ -72,10 +77,59 @@ var ammo_ui: CanvasLayer
 var aim: CanvasLayer
 var pistol_audio: AudioStreamPlayer
 var shotgun_audio: AudioStreamPlayer
+var footstep_audio: AudioStreamPlayer3D
+var _walking_stream: AudioStreamMP3
+var _running_stream: AudioStreamMP3
 const FX := preload("res://scripts/fx.gd")
+const HUMANOID := preload("res://scripts/humanoid.gd")
+const PISTOL_SHOT := preload("res://assets/audio/pistol-shot.mp3")
+const WALKING_SOUND := preload("res://assets/audio/walking.mp3")
+const RUNNING_SOUND := preload("res://assets/audio/running.mp3")
 
 const PISTOL_SCENE_PATH := "res://assets/models/weapons/pistol/scene.gltf"
 const SHOTGUN_SCENE_PATH := "res://assets/models/weapons/shotgun/scene.gltf"
+const PISTOL_ACTION_SCENE_PATH := "res://assets/models/weapons/animated_pistol/scene.gltf"
+const PISTOL_ACTION_BONE_MAP := {
+	"Root": "Hips",
+	"Chest": "Spine2",
+	"Head": "Head",
+	"UpperArm.R": "RightArm",
+	"LowerArm.R": "RightForeArm",
+	"Hand.R": "RightHand",
+	"UpperArm.L": "LeftArm",
+	"LowerArm.L": "LeftForeArm",
+	"Hand.L": "LeftHand",
+	"Index_0.R": "RightHandIndex1",
+	"Index_1.R": "RightHandIndex2",
+	"Index_2.R": "RightHandIndex3",
+	"Middle_0.R": "RightHandMiddle1",
+	"Middle_1.R": "RightHandMiddle2",
+	"Middle_2.R": "RightHandMiddle3",
+	"Ring_0.R": "RightHandRing1",
+	"Ring_1.R": "RightHandRing2",
+	"Ring_2.R": "RightHandRing3",
+	"Pinky_0.R": "RightHandPinky1",
+	"Pinky_1.R": "RightHandPinky2",
+	"Pinky_2.R": "RightHandPinky3",
+	"Thumb_0.R": "RightHandThumb1",
+	"Thumb_1.R": "RightHandThumb2",
+	"Thumb_2.R": "RightHandThumb3",
+	"Index_0.L": "LeftHandIndex1",
+	"Index_1.L": "LeftHandIndex2",
+	"Index_2.L": "LeftHandIndex3",
+	"Middle_0.L": "LeftHandMiddle1",
+	"Middle_1.L": "LeftHandMiddle2",
+	"Middle_2.L": "LeftHandMiddle3",
+	"Ring_0.L": "LeftHandRing1",
+	"Ring_1.L": "LeftHandRing2",
+	"Ring_2.L": "LeftHandRing3",
+	"Pinky_0.L": "LeftHandPinky1",
+	"Pinky_1.L": "LeftHandPinky2",
+	"Pinky_2.L": "LeftHandPinky3",
+	"Thumb_0.L": "LeftHandThumb1",
+	"Thumb_1.L": "LeftHandThumb2",
+	"Thumb_2.L": "LeftHandThumb3",
+}
 
 const ANIM_FILES := {
 	"idle": "res://assets/anims/idle.fbx",
@@ -111,12 +165,22 @@ func _ready() -> void:
 	aim = preload("res://scripts/aim.gd").new()
 	add_child(aim)
 	pistol_audio = AudioStreamPlayer.new()
-	pistol_audio.stream = FX.shot_sound(0.25, 22.0, 150.0)
+	pistol_audio.stream = PISTOL_SHOT
 	pistol_audio.max_polyphony = 4
 	add_child(pistol_audio)
 	shotgun_audio = AudioStreamPlayer.new()
 	shotgun_audio.stream = FX.shot_sound(0.7, 7.0, 65.0)
 	add_child(shotgun_audio)
+	_walking_stream = WALKING_SOUND.duplicate() as AudioStreamMP3
+	_walking_stream.loop = true
+	_running_stream = RUNNING_SOUND.duplicate() as AudioStreamMP3
+	_running_stream.loop = true
+	footstep_audio = AudioStreamPlayer3D.new()
+	footstep_audio.name = "Footsteps"
+	footstep_audio.unit_size = 8.0
+	footstep_audio.max_distance = 22.0
+	footstep_audio.volume_db = -8.0
+	add_child(footstep_audio)
 	health = max_health
 	_spawn_position = global_position
 	_fall_peak_y = global_position.y
@@ -126,6 +190,7 @@ func _ready() -> void:
 	_load_external_animations()
 	_attach_weapons_to_hand()
 	_apply_weapon_transforms()
+	_create_muzzle_flash()
 	# vlastni kopie kapsle, jinak drep meni i kolizi NPC
 	$CollisionShape3D.shape = $CollisionShape3D.shape.duplicate()
 	_update_weapon_visual()
@@ -170,11 +235,6 @@ func _load_character_model() -> void:
 		_add_punk_mohawk()
 	else:
 		preload("res://scripts/punk_girl.gd").apply(char_model)
-		_add_back_hedgehog()
-		_add_punk_mohawk()
-		var crest := skeleton.find_child("PunkMohawk", true, false) as Node3D
-		if crest:
-			crest.scale = Vector3.ONE * 1.2 # posadit na helmu
 
 	anim_player = _find_animation_player(inst)
 	if not anim_player:
@@ -244,51 +304,7 @@ func _add_punk_mohawk() -> void:
 		crest.add_child(spike)
 
 func _shave_head() -> void:
-	# vlasy namalovane v texture kuze prekryje barvou pleti
-	var body: MeshInstance3D
-	for m: MeshInstance3D in char_model.find_children("*", "MeshInstance3D", true, false):
-		if m.name.ends_with("Body"):
-			body = m
-	var head := skeleton.find_bone("mixamorig_Head") if skeleton else -1
-	if not body or head < 0:
-		return
-	var mat := body.get_active_material(0).duplicate() as StandardMaterial3D
-	var img := mat.albedo_texture.get_image()
-	if img.is_compressed():
-		img.decompress()
-	var h := skeleton.get_bone_global_rest(head).origin
-	var size := Vector2(img.get_size())
-	var arr := body.mesh.surface_get_arrays(0)
-	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
-	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
-	var skin := Color(0, 0, 0)
-	var samples := 0
-	var scalp := []
-	for t in range(0, idx.size(), 3):
-		var c := (verts[idx[t]] + verts[idx[t + 1]] + verts[idx[t + 2]]) / 3.0 - h
-		var uv := [uvs[idx[t]] * size, uvs[idx[t + 1]] * size, uvs[idx[t + 2]] * size]
-		if c.y > 0.115 or (c.y > 0.02 and c.z < 0.035):
-			scalp.append(uv)
-		elif c.y > 0.09 and c.z > 0.08:
-			var mid: Vector2 = (uv[0] + uv[1] + uv[2]) / 3.0
-			var px := img.get_pixelv(Vector2i(mid))
-			if px.get_luminance() > 0.3:
-				skin += px
-				samples += 1
-	if samples == 0:
-		return
-	skin /= samples
-	skin.a = 1.0
-	for uv in scalp:
-		var lo: Vector2 = uv[0].min(uv[1]).min(uv[2]) - Vector2(2, 2)
-		var hi: Vector2 = uv[0].max(uv[1]).max(uv[2]) + Vector2(2, 2)
-		for y in range(maxi(int(lo.y), 0), mini(int(hi.y) + 1, img.get_height())):
-			for x in range(maxi(int(lo.x), 0), mini(int(hi.x) + 1, img.get_width())):
-				img.set_pixel(x, y, skin)
-	img.generate_mipmaps()
-	mat.albedo_texture = ImageTexture.create_from_image(img)
-	body.set_surface_override_material(0, mat)
+	HUMANOID.shave_head(char_model, skeleton)
 
 func _add_back_hedgehog() -> void:
 	for m: MeshInstance3D in char_model.find_children("*", "MeshInstance3D", true, false):
@@ -483,7 +499,71 @@ func _load_external_animations() -> void:
 					loaded_anims[key] = "mixamo/" + key
 		temp.queue_free()
 
+	_load_pistol_action_animations(skel_path)
 	print("LOADED_ANIMS (", GameState.selected_character, "): ", loaded_anims.size())
+
+func _load_pistol_action_animations(skel_path: NodePath) -> void:
+	if not skeleton or skel_path == NodePath("") or not ResourceLoader.exists(PISTOL_ACTION_SCENE_PATH):
+		return
+	var packed := load(PISTOL_ACTION_SCENE_PATH) as PackedScene
+	if not packed:
+		push_warning("Pistol action animations could not be loaded.")
+		return
+	var source_root := packed.instantiate()
+	var source_player := _find_animation_player(source_root)
+	if not source_player:
+		source_root.free()
+		push_warning("Pistol action animation player was not found.")
+		return
+
+	var actions := {"pistol_reload": "Reload", "pistol_shoot": "Shoot"}
+	for key in actions:
+		var source_name: String = actions[key]
+		if not source_player.has_animation(source_name):
+			continue
+		var source_animation := source_player.get_animation(source_name)
+		if not source_animation:
+			continue
+		var animation := source_animation.duplicate() as Animation
+		_retarget_pistol_action_tracks(animation, skel_path)
+		animation.loop_mode = Animation.LOOP_NONE
+		if not pistol_action_player:
+			pistol_action_player = AnimationPlayer.new()
+			pistol_action_player.name = "PistolActionPlayer"
+			pistol_action_player.root_node = NodePath("..")
+			pistol_action_player.process_priority = anim_player.process_priority + 1
+			pistol_action_library = AnimationLibrary.new()
+			pistol_action_player.add_animation_library("actions", pistol_action_library)
+			char_model.add_child(pistol_action_player)
+		pistol_action_library.add_animation(key, animation)
+	source_root.free()
+
+func _retarget_pistol_action_tracks(animation: Animation, skel_path: NodePath) -> void:
+	var remove_tracks: Array[int] = []
+	for track_index in range(animation.get_track_count()):
+		if animation.track_get_type(track_index) != Animation.TYPE_ROTATION_3D:
+			remove_tracks.append(track_index)
+			continue
+		var source_bone := String(animation.track_get_path(track_index).get_concatenated_subnames())
+		var suffix_separator := source_bone.rfind("_")
+		if suffix_separator >= 0 and source_bone.substr(suffix_separator + 1).is_valid_int():
+			source_bone = source_bone.substr(0, suffix_separator)
+		var target_suffix: String = PISTOL_ACTION_BONE_MAP.get(source_bone, "")
+		var target_bone := _find_bone_with_suffix(target_suffix) if target_suffix != "" else ""
+		if target_bone == "":
+			remove_tracks.append(track_index)
+			continue
+		animation.track_set_path(track_index, NodePath(String(skel_path) + ":" + target_bone))
+
+	for track_index in range(remove_tracks.size() - 1, -1, -1):
+		animation.remove_track(remove_tracks[track_index])
+
+func _find_bone_with_suffix(suffix: String) -> String:
+	for bone_index in range(skeleton.get_bone_count()):
+		var bone_name := String(skeleton.get_bone_name(bone_index))
+		if bone_name == suffix or bone_name.ends_with("_" + suffix):
+			return bone_name
+	return ""
 
 func _detect_bone_prefix(skel: Skeleton3D) -> String:
 	if not skel:
@@ -569,6 +649,18 @@ func _play_first_available(keys: Array, speed_scale: float = 1.0) -> void:
 				anim_player.play(full_name, anim_blend_time)
 			anim_player.speed_scale = clamp(speed_scale, 0.5, 1.8)
 			return
+
+func play_pistol_action(key: String) -> bool:
+	if not pistol_action_player or not pistol_action_library or not pistol_action_library.has_animation(key):
+		return false
+	var animation_path := "actions/" + key
+	if pistol_action_player.current_animation != animation_path or not pistol_action_player.is_playing():
+		pistol_action_player.play(animation_path, anim_blend_time)
+	return true
+
+func stop_pistol_action() -> void:
+	if pistol_action_player and pistol_action_player.is_playing():
+		pistol_action_player.stop()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -708,6 +800,66 @@ func _force_visible_recursive(node: Node) -> void:
 	for ch in node.get_children():
 		_force_visible_recursive(ch)
 
+func _create_muzzle_flash() -> void:
+	if not hand_attach or not muzzle_marker:
+		return
+	var flash_mesh := SphereMesh.new()
+	flash_mesh.radius = 0.065
+	flash_mesh.height = 0.16
+	flash_mesh.radial_segments = 8
+	flash_mesh.rings = 4
+	var flash_material := StandardMaterial3D.new()
+	flash_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flash_material.albedo_color = Color(1.0, 0.64, 0.12, 0.92)
+	flash_material.emission_enabled = true
+	flash_material.emission = Color(1.0, 0.31, 0.045)
+	flash_material.emission_energy_multiplier = 3.0
+	muzzle_flash = MeshInstance3D.new()
+	muzzle_flash.name = "MuzzleFlash"
+	muzzle_flash.mesh = flash_mesh
+	muzzle_flash.material_override = flash_material
+	muzzle_flash.position = muzzle_marker.position
+	muzzle_flash.scale = Vector3(0.8, 0.8, 1.45)
+	muzzle_flash.visible = false
+	hand_attach.add_child(muzzle_flash)
+
+	muzzle_flash_light = OmniLight3D.new()
+	muzzle_flash_light.name = "MuzzleFlashLight"
+	muzzle_flash_light.light_color = Color(1.0, 0.42, 0.08)
+	muzzle_flash_light.light_energy = 2.0
+	muzzle_flash_light.omni_range = 3.0
+	muzzle_flash_light.shadow_enabled = false
+	muzzle_flash_light.position = muzzle_marker.position
+	muzzle_flash_light.visible = false
+	hand_attach.add_child(muzzle_flash_light)
+
+func _set_model_muzzle_flash(model: Node3D, is_visible: bool) -> void:
+	if not model:
+		return
+	for node in model.find_children("Clar*", "Node3D", true, false):
+		if node is Node3D:
+			(node as Node3D).visible = is_visible
+
+func _update_muzzle_flash(delta: float) -> void:
+	if muzzle_flash_timer <= 0.0:
+		return
+	muzzle_flash_timer = maxf(0.0, muzzle_flash_timer - delta)
+	if muzzle_flash_timer == 0.0:
+		if muzzle_flash:
+			muzzle_flash.visible = false
+		if muzzle_flash_light:
+			muzzle_flash_light.visible = false
+		_set_model_muzzle_flash(pistol_node, false)
+		_set_model_muzzle_flash(shotgun_node, false)
+
+func _trigger_muzzle_flash() -> void:
+	muzzle_flash_timer = 0.075
+	if muzzle_flash:
+		muzzle_flash.visible = true
+	if muzzle_flash_light:
+		muzzle_flash_light.visible = true
+	_set_model_muzzle_flash(pistol_node if current_weapon == 1 else shotgun_node, true)
+
 func _physics_process(delta: float) -> void:
 	if spectator_mode and spectator_cam:
 		var spec_dir := Vector3.ZERO
@@ -724,6 +876,7 @@ func _physics_process(delta: float) -> void:
 
 	fire_cooldown = max(0.0, fire_cooldown - delta)
 	shoot_anim_timer = max(0.0, shoot_anim_timer - delta)
+	_update_muzzle_flash(delta)
 
 	var prev_crouch := is_crouching
 	var want_crouch := Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_C)
@@ -783,6 +936,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z = lerp(velocity.z, target_vel.z, clamp(rate * delta, 0.0, 1.0))
 
 	move_and_slide()
+	_update_footsteps()
 	_update_fall_damage()
 	if hand_attach and skeleton:
 		var b_idx := skeleton.find_bone(hand_attach.bone_name)
@@ -790,13 +944,27 @@ func _physics_process(delta: float) -> void:
 			hand_attach.bone_idx = b_idx
 	_update_animation_state(input_dir)
 
+func _update_footsteps() -> void:
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	if not is_on_floor() or horizontal_speed < 0.35:
+		footstep_audio.stop()
+		return
+	var sample := _walking_stream
+	if not is_crouching and horizontal_speed > speed * 0.65:
+		sample = _running_stream
+	if footstep_audio.stream != sample:
+		footstep_audio.stop()
+		footstep_audio.stream = sample
+	if not footstep_audio.playing:
+		footstep_audio.play()
+
 func _update_animation_state(input_dir: Vector2) -> void:
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
 	var moving := horiz_speed > 0.35
 
 	if shoot_anim_timer > 0.0:
 		if current_weapon == 1:
-			_play_first_available(["shoot_pistol", "shoot_rifle"], 1.15)
+			_play_first_available(["pistol_shoot", "shoot_pistol", "shoot_rifle"], 1.0)
 		else:
 			_play_first_available(["shoot_rifle", "shoot_pistol"], 1.15)
 		return
@@ -878,7 +1046,9 @@ func _shoot() -> void:
 		return
 	var pellets := 1 if current_weapon == 1 else 8
 	fire_cooldown = 0.22 if current_weapon == 1 else 0.75
-	shoot_anim_timer = 0.25
+	var pistol_action_started := play_pistol_action("pistol_shoot") if current_weapon == 1 else false
+	shoot_anim_timer = 0.0 if pistol_action_started else (_animation_duration("shoot_pistol", 0.25) if current_weapon == 1 else 0.25)
+	_trigger_muzzle_flash()
 	(pistol_audio if current_weapon == 1 else shotgun_audio).play()
 	GameState.gunshot.emit(cam.global_position)
 
@@ -904,6 +1074,16 @@ func _shoot() -> void:
 			res.collider.take_shot(damage, cam.global_position, cam.global_position + shot_dir * 80.0)
 		elif res and res.collider and res.collider.has_method("take_hit"):
 			res.collider.take_hit(damage)
+
+func _animation_duration(key: String, fallback: float) -> float:
+	if anim_library and anim_library.has_animation(key):
+		return anim_library.get_animation(key).length
+	return fallback
+
+func get_pistol_reload_duration() -> float:
+	if pistol_action_library and pistol_action_library.has_animation("pistol_reload"):
+		return pistol_action_library.get_animation("pistol_reload").length
+	return 1.4
 
 
 func take_damage(damage: int) -> void:

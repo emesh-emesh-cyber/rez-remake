@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 const FX := preload("res://scripts/fx.gd")
 const MODEL := "res://assets/models/dog/scene.gltf"
+const BARK_SOUND := preload("res://assets/audio/dog-bark.mp3")
 @export var speed := 3.0
 @export var height := 0.28 # vyska psa v metrech
 @export var yaw_fix_deg := 0.0 # kdyz beha bokem nebo pozpatku: 90, -90, 180
@@ -19,7 +20,7 @@ var bark_in := 4.0
 var half_width := 0.08
 var pivot := Node3D.new()
 var voice := AudioStreamPlayer3D.new()
-var bark_sound: AudioStreamWAV
+var bark_sound: AudioStream
 var yelp_sound: AudioStreamWAV
 var wander_points: Array[Vector3] = []
 
@@ -34,9 +35,11 @@ func _ready() -> void:
 	model = (load(MODEL) as PackedScene).instantiate()
 	add_child(pivot)
 	pivot.add_child(model)
-	bark_sound = _voice_sound(420.0, 250.0, 0.14, 2)
+	bark_sound = BARK_SOUND
 	yelp_sound = _voice_sound(950.0, 600.0, 0.22, 1)
 	voice.position.y = 0.2
+	voice.unit_size = 8.0
+	voice.max_distance = 30.0
 	add_child(voice)
 	var box := AABB()
 	var first := true
@@ -103,7 +106,7 @@ func _voice_sound(from: float, to: float, length: float, times: int) -> AudioStr
 	wav.data = data
 	return wav
 
-func _say(sound: AudioStreamWAV) -> void:
+func _say(sound: AudioStream) -> void:
 	voice.stream = sound
 	voice.pitch_scale = randf_range(0.9, 1.15)
 	voice.play()
@@ -142,8 +145,8 @@ func _physics_process(delta: float) -> void:
 		return
 	scared -= delta
 	bark_in -= delta
-	if bark_in <= 0.0:
-		bark_in = randf_range(5.0, 12.0)
+	if bark_in <= 0.0 and not voice.playing:
+		bark_in = randf_range(5.0, 12.0) + bark_sound.get_length()
 		_say(bark_sound)
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
 	var to := target - global_position

@@ -2,12 +2,14 @@ extends CanvasLayer
 # zasobniky, nabijeni (R) a ubytek ucinnosti na dalku
 
 const FX := preload("res://scripts/fx.gd")
+const RELOAD_SOUND := preload("res://assets/audio/pistol-cock-extended.wav")
 const MAG := {1: 17, 2: 8}
 var ammo := {1: 17, 2: 8}
 var time_left := 0.0
 var reloading := 0 # cislo zbrane, 0 = nenabiji se
 var label := Label.new()
 var click := AudioStreamPlayer.new()
+var reload_audio := AudioStreamPlayer.new()
 
 func _ready() -> void:
 	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -18,6 +20,8 @@ func _ready() -> void:
 	add_child(label)
 	click.stream = FX.shot_sound(0.08, 60.0, 900.0)
 	add_child(click)
+	reload_audio.stream = RELOAD_SOUND
+	add_child(reload_audio)
 
 static func damage(weapon: int, dist: float) -> int:
 	if weapon == 1: # pistole: plna do 15 m, na 40 m 60 %
@@ -30,6 +34,7 @@ func try_fire(weapon: int) -> bool:
 		if weapon == 1 or ammo[2] == 0:
 			return false
 		reloading = 0 # brokovnici jde nabijeni prerusit vystrelem
+		reload_audio.stop()
 	if ammo[weapon] == 0:
 		start_reload(weapon)
 		return false
@@ -39,9 +44,13 @@ func try_fire(weapon: int) -> bool:
 func start_reload(weapon: int) -> void:
 	if reloading == weapon or ammo[weapon] == MAG[weapon]:
 		return
+	reload_audio.stop()
 	reloading = weapon
-	time_left = 1.4 if weapon == 1 else 0.45
-	click.play()
+	var player := get_parent()
+	time_left = float(player.call("get_pistol_reload_duration")) if weapon == 1 and player.has_method("get_pistol_reload_duration") else (1.4 if weapon == 1 else 0.45)
+	reload_audio.play()
+	if weapon == 1 and player.has_method("play_pistol_action"):
+		player.call("play_pistol_action", "pistol_reload")
 	if weapon == 1:
 		_drop(Vector3(0.03, 0.11, 0.045), Color(0.08, 0.08, 0.08), -0.9)
 
@@ -69,7 +78,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	var weapon: int = get_parent().current_weapon
 	if reloading != 0 and reloading != weapon:
+		var cancelled_reload := reloading
 		reloading = 0 # prepnuti zbrane nabijeni zrusi
+		reload_audio.stop()
+		if cancelled_reload == 1 and get_parent().has_method("stop_pistol_action"):
+			get_parent().call("stop_pistol_action")
 	if reloading != 0:
 		time_left -= delta
 		if time_left <= 0.0:
@@ -77,10 +90,16 @@ func _process(delta: float) -> void:
 			if reloading == 1:
 				ammo[1] = MAG[1]
 				reloading = 0
+				reload_audio.stop()
+				var player := get_parent()
+				if player.has_method("stop_pistol_action"):
+					player.call("stop_pistol_action")
 			else:
 				ammo[2] += 1
 				_drop(Vector3(0.025, 0.025, 0.07), Color(0.75, 0.08, 0.05), 0.35)
-				time_left = 0.45
 				if ammo[2] == MAG[2]:
 					reloading = 0
+					reload_audio.stop()
+				else:
+					time_left = 0.45
 	label.text = "%d / %d%s" % [ammo[weapon], MAG[weapon], "  NABÍJÍM..." if reloading else ""]

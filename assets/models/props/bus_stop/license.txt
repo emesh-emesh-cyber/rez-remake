@@ -1,0 +1,11 @@
+Model Information:
+* title:	Bus Stop
+* source:	https://sketchfab.com/3d-models/bus-stop-75ae62c4c7c049a2a94f67373fe9e4d2
+* author:	stikmen.yt (https://sketchfab.com/stikmen.yt)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Bus Stop" (https://sketchfab.com/3d-models/bus-stop-75ae62c4c7c049a2a94f67373fe9e4d2) by stikmen.yt (https://sketchfab.com/stikmen.yt) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

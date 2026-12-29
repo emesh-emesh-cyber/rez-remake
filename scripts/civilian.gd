@@ -5,6 +5,8 @@ extends CharacterBody3D
 @export var hearing_radius: float = 8.0
 @export var flee_speed: float = 4.2
 @export var roam_radius: float = 8.0
+@export var sitting_animation: String = ""
+@export var ambient_voice: bool = false
 
 var _origin := Vector3.ZERO
 var _target := Vector3.ZERO
@@ -18,6 +20,18 @@ var _left_arm: Node3D
 var _right_arm: Node3D
 var _left_leg: Node3D
 var _right_leg: Node3D
+var _footstep_audio: AudioStreamPlayer3D
+var _voice_audio: AudioStreamPlayer3D
+var _scream_audio: AudioStreamPlayer3D
+var _speech_delay := 0.0
+var _walking_stream: AudioStreamMP3
+var _running_stream: AudioStreamMP3
+const WALKING_SOUND := preload("res://assets/audio/walking.mp3")
+const RUNNING_SOUND := preload("res://assets/audio/running.mp3")
+const MALE_TALKING_SOUND := preload("res://assets/audio/people-talking.mp3")
+const FEMALE_TALKING_SOUND := preload("res://assets/audio/female-babble.mp3")
+const MALE_SCREAM_SOUND := preload("res://assets/audio/male-scream.mp3")
+const FEMALE_SCREAM_SOUND := preload("res://assets/audio/female-scream.mp3")
 
 
 func _ready() -> void:
@@ -28,6 +42,32 @@ func _ready() -> void:
 	_origin = global_position
 	_build_visuals()
 	_pick_idle_target()
+	_walking_stream = WALKING_SOUND.duplicate() as AudioStreamMP3
+	_walking_stream.loop = true
+	_running_stream = RUNNING_SOUND.duplicate() as AudioStreamMP3
+	_running_stream.loop = true
+	_footstep_audio = AudioStreamPlayer3D.new()
+	_footstep_audio.name = "Footsteps"
+	_footstep_audio.unit_size = 7.0
+	_footstep_audio.max_distance = 16.0
+	_footstep_audio.volume_db = -11.0
+	add_child(_footstep_audio)
+	_scream_audio = AudioStreamPlayer3D.new()
+	_scream_audio.name = "Scream"
+	_scream_audio.stream = FEMALE_SCREAM_SOUND if presentation == "woman" else MALE_SCREAM_SOUND
+	_scream_audio.unit_size = 9.0
+	_scream_audio.max_distance = 24.0
+	_scream_audio.volume_db = -5.0
+	add_child(_scream_audio)
+	if ambient_voice:
+		_voice_audio = AudioStreamPlayer3D.new()
+		_voice_audio.name = "AmbientVoice"
+		_voice_audio.stream = FEMALE_TALKING_SOUND if presentation == "woman" else MALE_TALKING_SOUND
+		_voice_audio.unit_size = 7.0
+		_voice_audio.max_distance = 17.0
+		_voice_audio.volume_db = -12.0
+		add_child(_voice_audio)
+		_speech_delay = randf_range(8.0, 22.0)
 	GameState.gunshot.connect(_on_gunshot)
 
 
@@ -35,8 +75,12 @@ func _build_visuals() -> void:
 	var female := presentation == "woman"
 	var g := "f" if female else "m"
 	var anims := {"idle": g + "_idle", "walk": g + "_walk", "run": g + "_run"}
+	if not sitting_animation.is_empty():
+		anims["sit"] = sitting_animation
 	if presentation == "dancer":
 		anims = {"idle": "dance", "walk": "dance", "run": "m_run"}
+		if not sitting_animation.is_empty():
+			anims["sit"] = sitting_animation
 	_anim = preload("res://scripts/humanoid.gd").build(self, female, outfit_color.lightened(0.5), anims)
 	_visuals = _anim.get_parent() if _anim.get_parent().name == "Visuals" else get_node("Visuals")
 
@@ -85,6 +129,8 @@ func take_shot(damage: int, from: Vector3, to: Vector3) -> void:
 		return
 	preload("res://scripts/fx.gd").blood(get_tree().current_scene, global_position + Vector3.UP, (to - from).normalized(), 16)
 	health -= damage
+	if not _scream_audio.playing:
+		_scream_audio.play()
 	_on_gunshot(global_position + (from - global_position).limit_length(2.0))
 	if health <= 0:
 		dead = true
@@ -134,13 +180,14 @@ func _physics_process(delta: float) -> void:
 		direction = _target - global_position
 		direction.y = 0.0
 		moving = direction.length() > 0.6
-	elif _idle_time > 0.0:
-		_idle_time -= delta
-		direction = _target - global_position
-		direction.y = 0.0
-		moving = direction.length() > 1.2
-	else:
-		_pick_idle_target()
+	elif sitting_animation.is_empty():
+		if _idle_time > 0.0:
+			_idle_time -= delta
+			direction = _target - global_position
+			direction.y = 0.0
+			moving = direction.length() > 1.2
+		else:
+			_pick_idle_target()
 
 	if presentation == "dancer" and _panic_time <= 0.0:
 		moving = false
@@ -155,8 +202,36 @@ func _physics_process(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, 12.0 * delta)
 
 	move_and_slide()
+	_update_footsteps()
+	_update_ambient_voice(delta)
 	var clip := "idle"
-	if moving:
+	if not sitting_animation.is_empty() and _panic_time <= 0.0:
+		clip = "sit"
+	elif moving:
 		clip = "run" if _panic_time > 0.0 else "walk"
 	if _anim.current_animation != "h/" + clip:
 		_anim.play("h/" + clip, 0.2)
+
+
+func _update_footsteps() -> void:
+	var horizontal_speed := Vector2(velocity.x, velocity.z).length()
+	if not is_on_floor() or horizontal_speed < 0.35:
+		_footstep_audio.stop()
+		return
+	var sample := _running_stream if _panic_time > 0.0 else _walking_stream
+	if _footstep_audio.stream != sample:
+		_footstep_audio.stop()
+		_footstep_audio.stream = sample
+	if not _footstep_audio.playing:
+		_footstep_audio.play()
+
+
+func _update_ambient_voice(delta: float) -> void:
+	if not ambient_voice or _voice_audio == null:
+		return
+	if _voice_audio.playing:
+		return
+	_speech_delay -= delta
+	if _speech_delay <= 0.0:
+		_voice_audio.play()
+		_speech_delay = randf_range(35.0, 60.0)
