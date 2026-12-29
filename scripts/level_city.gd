@@ -58,8 +58,14 @@ func _ground() -> void:
 	slab(-4, 4, 0, 40, Color(0.2, 0.19, 0.17))       # ulicka
 	slab(-26, 26, 40, 92, Color(0.36, 0.35, 0.33))   # tocna
 	slab(-14, 14, 92, 204, Color(0.22, 0.22, 0.23))  # ulice
-	for z in range(96, 180, 6):
-		box(Vector3(0.2, 0.02, 2.5), Vector3(0, 0.01, z), Color(0.8, 0.8, 0.75), false)
+	# chodniky po stranach
+	for side in [-1.0, 1.0]:
+		box(Vector3(5.5, 0.04, 86), Vector3(side * 11.25, 0.02, 139), Color(0.55, 0.53, 0.5), false)
+		box(Vector3(0.3, 0.14, 86), Vector3(side * 8.4, 0.07, 139), Color(0.72, 0.72, 0.7), false)
+		for z in range(98, 182, 3):
+			box(Vector3(5.5, 0.01, 0.06), Vector3(side * 11.25, 0.045, z), Color(0.35, 0.34, 0.32), false)
+	for z in range(96, 182, 6):
+		box(Vector3(0.2, 0.02, 3.0), Vector3(0, 0.01, z), Color(0.85, 0.85, 0.8), false)
 
 func _buildings() -> void:
 	wall(-10, -4, -3, 40, 10, Color(0.45, 0.36, 0.3))
@@ -189,9 +195,11 @@ func _props() -> void:
 		place("tree_animate", 4.5, Vector3(t[0], 0, t[1]), 0.0, true)
 	# ulice: auta jako kryt
 	var cars := ["bronco_car_animation_red", "dirty_car_061220", "police_car_-_belgian_vw_transporter"]
-	for i in range(9):
-		var x: float = [-8.0, 6.0, -2.0][i % 3]
-		place(cars[i % 3], 4.6, Vector3(x, 0, 104 + i * 9), [0.0, 180.0, 25.0, -15.0][i % 4])
+	var parked := [[-1, 102], [-1, 110], [-1, 127], [-1, 144], [-1, 153], [-1, 172],
+		[1, 106], [1, 120], [1, 129], [1, 147], [1, 164], [1, 173]]
+	for i in parked.size():
+		var side: int = parked[i][0]
+		place(cars[i % 3], 4.6, Vector3(side * 6.6, 0, parked[i][1]), 0.0 if side > 0 else 180.0)
 	for i in range(5):
 		place("tree_animate", 4.5, Vector3(12.2 if i % 2 else -12.2, 0, 102 + i * 18), i * 70.0, true)
 	place("honda_cb500x", 2.1, Vector3(11, 0, 130), 15)
